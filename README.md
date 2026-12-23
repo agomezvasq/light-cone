@@ -32,7 +32,7 @@ Use **Free videos** to search [Wikimedia Commons](https://commons.wikimedia.org)
 | C / V | Taller / wider plane (hold Shift to reverse) |
 | Space | Play or pause |
 | , / . | Step back / forward |
-| 1 to 5 | Playback, Columns, Rows, Diagonal, Corner |
+| 1 to 5 | Presets: Reset, Columns, Rows, Diagonal, Corner |
 | Drag the slice | Tilt the plane |
 | Scroll on the slice | Move along the normal |
 | Double-click the slice | Reset the plane's size and position |
@@ -42,7 +42,7 @@ Use **Free videos** to search [Wikimedia Commons](https://commons.wikimedia.org)
 - Frames are drawn to a canvas and uploaded as layers of one WebGL 3D texture.
 - The slice view maps each pixel to a point on the plane, `p = u·x + v·y + n·s`, and samples the texture there.
 - The block view casts one ray per pixel against the box, cut by the plane.
-- The orientation is a quaternion, and the plane turns around the point where you are standing.
+- The plane turns, then tilts, then rolls. Turning and tilting never add roll, so level lines in the video stay level. It turns around the point where you are standing.
 
 Frame count and resolution are limited to fit in graphics memory. Load a shorter range for smoother motion.
 
