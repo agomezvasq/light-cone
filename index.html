@@ -347,12 +347,12 @@ function crater(){const N=96,T=.013,inside=p=>p.every((v,i)=>Math.abs(v)<=half[i
     const pt=(e,z,up=0)=>add(add(e.p,e.d,z),e.n,up),A=[pt(a,-T),pt(a,0,T*.6),pt(a,T)],Z=[pt(b,-T),pt(b,0,T*.6),pt(b,T)];
     glass.facet([A[0],Z[0],Z[1],A[1]],norm(add(a.n,a.d,-.9)),16);glass.facet([A[1],Z[1],Z[2],A[2]],norm(add(a.n,a.d,.9)),16)}}
 /* the normal: a six-sided crystal turned from one outline, drawn far facets first */
-function arrow(c,n,L){const S=6,line=[[-L,.0125],[L-.13,.0125],[L-.085,.05],[L+.075,0]],e1=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),e2=cross(n,e1);
+function arrow(c,n,L){const S=6,line=[[-L,.0065],[L-.07,.0065],[L-.045,.036],[L+.085,0]],e1=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),e2=cross(n,e1);
   const at=(k,i)=>{const[z,w]=line[k],a=(i+.5)/S*Math.PI*2;return add(add(add(c,n,z),e1,Math.cos(a)*w),e2,Math.sin(a)*w)},list=[];
   for(let k=0;k<line.length-1;k++)for(let i=0;i<S;i++){const a=(i+1)/S*Math.PI*2,out=add(e1.map(v=>v*Math.cos(a)),e2,Math.sin(a)),dz=line[k+1][0]-line[k][0],dw=line[k+1][1]-line[k][1],N=norm(add(out.map(v=>v*dz),n,-dw));
     const pts=[at(k,i),at(k+1,i),at(k+1,i+1),at(k,i+1)].filter((p,j,l)=>Math.hypot(...add(p,l[(j+1)%4],-1))>1e-6),m=mean(pts),front=dot(N,add(cam.eye,m,-1))>0;if(front)list.push({pts,N,d:Math.hypot(...add(cam.eye,m,-1))})}
-  list.sort((a,b)=>b.d-a.d);const ball=add(c,n,-L),near=dot(n,cam.f)>0;if(!near)orb(ball,.046);
-  for(const f of list)glass.shade(f.pts.map(cam.P),2.4);for(const f of list)glass.facet(f.pts,f.N,30);if(near)orb(ball,.046)}
+  list.sort((a,b)=>b.d-a.d);const ball=add(c,n,-L),near=dot(n,cam.f)>0;if(!near)orb(ball,.021);
+  for(const f of list)glass.shade(f.pts.map(cam.P),2.4);for(const f of list)glass.facet(f.pts,f.N,30);if(near)orb(ball,.021)}
 /* a glass sphere: like a real one, it shows the scene behind it small and upside down */
 function orb(c,size){const r=dpr(),[x,y]=cam.P(c),e=cam.P(add(c,cam.R,size)),R=Math.hypot(e[0]-x,e[1]-y),ring=(q,a,b)=>{const g=bx.createRadialGradient(x+a*R,y+b*R,0,x,y,R);for(const[k,v]of q)g.addColorStop(k,v);bx.fillStyle=g;bx.fillRect(x-R,y-R,2*R,2*R)};
   bx.save();bx.beginPath();bx.arc(x,y,R+1.2*r,0,7);bx.fillStyle='rgba(0,0,0,.4)';bx.fill();bx.beginPath();bx.arc(x,y,R,0,7);bx.save();bx.clip();bx.fillStyle='#000';bx.fill();
