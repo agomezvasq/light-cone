@@ -18,6 +18,8 @@ Then open <http://localhost:8000>. It needs a browser with WebGL 2.
 
 Use **Open video** to load your own clip. It is processed in your browser and is not uploaded.
 
+Use **Free videos** to search [Wikimedia Commons](https://commons.wikimedia.org) and slice any freely licensed clip. Your browser fetches it straight from Wikimedia, so nothing is stored in this repo. The author and licence are shown under the picture while the clip is loaded.
+
 ## Controls
 
 | Input | Action |
@@ -49,3 +51,4 @@ Frame count and resolution are limited to fit in graphics memory. Load a shorter
 - `index.html`: the whole app
 - `f1.jpg` to `f8.jpg`: 480 frames of the sample clip, for a fast first view
 - `sunset.mp4`: the full sample clip, fetched when you load another range
+- `thumb.jpg`: the sample clip's picture in the free videos list
