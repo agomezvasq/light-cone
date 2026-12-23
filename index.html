@@ -61,7 +61,7 @@ main section{display:flex;flex-direction:column;min-height:0}
 .view{position:relative;flex:1;min-height:200px}
 .view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;color:#fff;background:#000}
 .transport{padding:4px 20px 14px}
-#play{width:40px;margin-left:-12px;display:grid;place-items:center}
+#play,.ic{width:40px;display:grid;place-items:center}#play{margin-left:-12px}.transport .row{gap:0 6px}.end{gap:20px}#speed{margin:0 6px;width:44px;text-align:center}
 .read{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 20px;color:var(--mute);min-height:20px;font-variant-numeric:tabular-nums}
 .end{margin-left:auto;display:flex;gap:20px}
 #credit{margin:4px 0 0;color:var(--mute)}#credit a{color:inherit;text-underline-offset:3px}
@@ -76,11 +76,11 @@ main section{display:flex;flex-direction:column;min-height:0}
     <input id="scrub" type="range" min="0" max="1" step="0.0005" value="0" aria-label="Position along the plane's direction">
     <div class="row">
       <button id="play" class="hot" aria-label="Play"><svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M3 1.5v13L14 8z"/></svg></button>
-      <button id="prev" aria-label="Step back">−1</button>
-      <button id="next" aria-label="Step forward">+1</button>
-      <button id="rev" aria-pressed="false">Reverse</button>
+      <button id="prev" class="ic" aria-label="Step back" title="Step back"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 3.5L4.5 8 9 12.5M12 3.5v9"/></svg></button>
+      <button id="next" class="ic" aria-label="Step forward" title="Step forward"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5L11.5 8 7 12.5M4 3.5v9"/></svg></button>
+      <button id="rev" class="ic" aria-pressed="false" aria-label="Reverse" title="Reverse"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 2.500L2 5.500l3 3M2 5.500h11M11 7.500l3 3-3 3M14 10.500H3"/></svg></button>
       <select id="speed" aria-label="Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select>
-      <select id="loop" aria-label="At the end"><option value="loop">Loop</option><option value="bounce">Bounce</option><option value="once">Once</option></select>
+      <button id="loop" class="ic"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=""/></svg></button>
       <span class="end"><button id="png" hidden>Save frame</button><button id="rec" hidden>Record one pass</button><button id="full">Full screen</button></span>
     </div>
     <div class="read"><span id="axes"></span><output id="where"></output></div>
@@ -131,7 +131,7 @@ summary:hover,details[open]>summary{color:var(--ink)}
       <dl>
         <dt>W S</dt><dd>Forward and back</dd><dt>A D</dt><dd>Sideways</dd><dt>Q E</dt><dd>Turn; hold Shift to roll</dd><dt>Arrows</dt><dd>Tilt and turn</dd>
         <dt>Z X</dt><dd>Smaller and larger plane</dd><dt>C V</dt><dd>Taller and wider; hold Shift to reverse</dd><dt>Space</dt><dd>Play or pause</dd>
-        <dt>Slice</dt><dd>Drag to tilt, scroll to travel, double-click to reset</dd><dt>Block</dt><dd>Drag a crystal tip to tilt, the cut face to push, anywhere else to look around</dd>
+        <dt>Slice</dt><dd>Drag to tilt, scroll to travel, double-click to reset</dd><dt>Block</dt><dd>Drag either end of the arrow to tilt, the cut face to push, anywhere else to look around</dd>
       </dl>
     </details>
   </div>
@@ -180,24 +180,28 @@ const rot=(q,v)=>{const t=cross(q,v).map(c=>c*2);return add(add(v,t,q[3]),cross(
 const fromE=e=>mul(mul(axq([0,1,0],e.yaw*D),axq([1,0,0],e.tilt*D)),axq([0,0,1],e.roll*D));
 
 /* ---------- state ---------- */
-const st={q:[0,0,0,1],e:{yaw:0,tilt:0,roll:0},s:0,depth:1.6,dir:1,playing:false,speed:4,loop:'loop',win:null,at:null,fit:[1,1],az:.5,el:.4,cam:1.04};
+const st={k:0,q:[0,0,0,1],e:{yaw:0,tilt:0,roll:0},s:0,depth:1.6,dir:1,playing:false,speed:4,loop:'loop',win:null,at:null,fit:[1,1],az:.5,el:.4,cam:1.04};
 const vol={w:16,h:9,n:1,dur:131.9};
 let half=[.5,.28,.6],B,pivot=null,anim=null,dirty=true,recorder=null;
 const basis=()=>{B={u:rot(st.q,[1,0,0]),v:rot(st.q,[0,1,0]),n:rot(st.q,[0,0,1])}};
 const reach=a=>Math.abs(a[0])*half[0]+Math.abs(a[1])*half[1]+Math.abs(a[2])*half[2];
+/* the cone: the cut falls back along the normal by st.k for every step away from its tip, as light from further away left earlier. st.k = 0 is the flat plane */
+const cone=()=>st.k>.002,tip=()=>st.at||[0,0];
+const depthAt=p=>{const a=tip();return dot(B.n,p)+(cone()?st.k*Math.hypot(dot(B.u,p)-a[0],dot(B.v,p)-a[1]):0)};
+const surf=(a,b)=>{const t=tip();return add(add(B.n.map(c=>c*(st.s-st.k*Math.hypot(a-t[0],b-t[1]))),B.u,a),B.v,b)};
 /* st.win is the plane's own [width, height] in block units; null means wide enough for the whole slice */
 const extent=()=>st.win||[2*reach(B.u),2*reach(B.v)];
 /* size of the biggest slice in this direction: the left view always fits it, so the picture fills the window without pumping while it plays */
 const span=(p,a)=>{let lo=1e9,hi=-1e9;for(const v of p){const d=dot(v,a);lo=Math.min(lo,d);hi=Math.max(hi,d)}return[lo,hi]};
-function refit(){const s=st.s,R=reach(B.n);let w=0,h=0;for(let i=-8;i<9;i++){st.s=R*i/8.5;const p=polygon();if(p.length>2){const a=span(p,B.u),b=span(p,B.v);w=Math.max(w,a[1]-a[0]);h=Math.max(h,b[1]-b[0])}}st.s=s;if(w&&h)st.fit=[w,h]}
+function refit(){if(cone()){st.fit=[2*reach(B.u),2*reach(B.v)];return}const s=st.s,R=reach(B.n);let w=0,h=0;for(let i=-8;i<9;i++){st.s=R*i/8.5;const p=polygon();if(p.length>2){const a=span(p,B.u),b=span(p,B.v);w=Math.max(w,a[1]-a[0]);h=Math.max(h,b[1]-b[0])}}st.s=s;if(w&&h)st.fit=[w,h]}
 /* what the left view looks at: you, once you have stepped sideways, else the middle of the slice */
-function aim(){if(st.at)return st.at;const p=polygon();if(p.length<3)return[0,0];const a=span(p,B.u),b=span(p,B.v);return[(a[0]+a[1])/2,(b[0]+b[1])/2]}
+function aim(){if(st.at||cone())return tip();const p=polygon();if(p.length<3)return[0,0];const a=span(p,B.u),b=span(p,B.v);return[(a[0]+a[1])/2,(b[0]+b[1])/2]}
 let shown=null;
 let fitted='';
-function settle(dt){const key=st.q+'|'+half;if(key!==fitted){fitted=key;refit()}const to=st.win||st.fit;if(!shown||still){if(!shown||shown.some((v,i)=>v!==to[i])){shown=[...to];dirty=true}return}
+function settle(dt){const key=st.q+'|'+half+cone();if(key!==fitted){fitted=key;refit()}const to=st.win||st.fit;if(!shown||still){if(!shown||shown.some((v,i)=>v!==to[i])){shown=[...to];dirty=true}return}
   const k=1-Math.exp(-dt*14);if(shown.some((v,i)=>v!==to[i])){shown=shown.map((v,i)=>Math.abs(to[i]/v-1)<.001?to[i]:v*(to[i]/v)**k);dirty=true}}
 /* first and last positions along the normal where the plane still touches the block */
-function lims(){const R=reach(B.n);if(!st.win)return[-R,R];let lo=1e9,hi=-1e9;const a=st.at||[0,0];
+function lims(){const R=reach(B.n);if(cone())return[-R,Math.max(...C.map((_,i)=>depthAt(corner(i))))];if(!st.win)return[-R,R];let lo=1e9,hi=-1e9;const a=st.at||[0,0];
   for(let i=-3;i<4;i++)for(let j=-3;j<4;j++){const o=add(B.u.map(c=>c*(a[0]+i/6*st.win[0])),B.v,a[1]+j/6*st.win[1]);let t0=-1e9,t1=1e9;
     for(let k=0;k<3;k++){if(Math.abs(B.n[k])<1e-6){if(Math.abs(o[k])>half[k]+1e-9)t0=1e9;continue}const p=(-half[k]-o[k])/B.n[k],q=(half[k]-o[k])/B.n[k];t0=Math.max(t0,Math.min(p,q));t1=Math.min(t1,Math.max(p,q))}
     if(t0<t1){lo=Math.min(lo,t0);hi=Math.max(hi,t1)}}
@@ -217,7 +221,7 @@ function polygon(){const p=[];
   if(!p.length)return p;
   const c=mean(p);return p.sort((a,b)=>Math.atan2(dot(add(a,c,-1),B.v),dot(add(a,c,-1),B.u))-Math.atan2(dot(add(b,c,-1),B.v),dot(add(b,c,-1),B.u)))}
 const mean=p=>p.reduce((s,v)=>add(s,v),[0,0,0]).map(v=>v/p.length);
-const centre=()=>{const p=polygon();return p.length>2?mean(p):B.n.map(c=>c*st.s)};
+const centre=()=>{if(cone())return B.n.map(c=>c*st.s);const p=polygon();return p.length>2?mean(p):B.n.map(c=>c*st.s)};
 
 /* turn the plane about the middle of the slice you are looking at */
 /* st.at is where you stand within the plane once you step sideways (A, D); null keeps the slice centred */
@@ -232,9 +236,10 @@ function steer(yaw,tilt,roll=0){const e=st.e;e.yaw=wrap(e.yaw+yaw/D);e.tilt=clam
 function face(n){const e=st.e,flat=Math.hypot(n[0],n[2]),yaw=Math.atan2(n[0],n[2])/D;
   if(flat<.02||(Math.abs(e.tilt)>60&&Math.abs(wrap(yaw-e.yaw))>90))e.tilt=e.tilt<0?-90:90;else{e.yaw=yaw;e.tilt=Math.asin(clamp(-n[1],-1,1))/D}
   turn(fromE(e))}
-function goTo(e){anim=null;if(!st.win)st.at=null;const a={...st.e},d={yaw:wrap(e.yaw-a.yaw),tilt:e.tilt-a.tilt,roll:wrap(e.roll-a.roll)};
-  const t0=performance.now();pivot=here();const go=z=>{for(const k in d)st.e[k]=z<1?a[k]+d[k]*z:e[k];turn(fromE(st.e))};
+function goTo(e,k=0){anim=null;const from=here();if(!st.win)st.at=null;const k0=st.k,to=k?[0,0,clamp(st.s,.1*half[2],.4*half[2])]:from,a={...st.e},d={yaw:wrap(e.yaw-a.yaw),tilt:e.tilt-a.tilt,roll:wrap(e.roll-a.roll)};
+  const t0=performance.now();const go=z=>{st.k=k0+(k-k0)*z;pivot=add(from,add(to,from,-1),z);for(const k in d)st.e[k]=z<1?a[k]+d[k]*z:e[k];turn(fromE(st.e))};
   if(still)return go(1);anim=t=>{const k=clamp((t-t0)/550,0,1);go(k*k*(3-2*k));if(k===1)anim=null}}
+function pre(i){i?goTo(PRE[i].e,PRE[i].k):reset()}
 function reset(){st.win=st.at=null;goTo(PRE[0].e)}
 
 /* ---------- GL: one offscreen context holds the volume and paints both views ---------- */
@@ -242,22 +247,27 @@ const glc=document.createElement('canvas'),gl=glc.getContext('webgl2',{alpha:tru
 const say=t=>{$('msg').textContent=t||'';$('msg').hidden=!t};
 const head=`#version 300 es
 precision highp float;precision highp sampler3D;
-uniform sampler3D vol;uniform vec3 hf,n;uniform float s,frames,blend;uniform vec2 res;out vec4 o;
+uniform sampler3D vol;uniform vec3 hf,n;uniform float s,frames,blend,k;uniform vec2 at;uniform vec2 res;out vec4 o;
 vec4 look(vec3 p){vec3 c=p/(2.*hf)+.5;if(blend<.5)c.z=(floor(min(c.z,.99999)*frames)+.5)/frames;return texture(vol,c);}
 vec2 px(){return vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);}
 `;
 const FS={slice:head+`uniform vec3 u,v;uniform float sc;uniform vec2 pan,win;
-void main(){vec2 q=(px()-.5*res-pan)/sc;if(abs(q.x+pan.x/sc)>win.x||abs(q.y+pan.y/sc)>win.y){o=vec4(0.,0.,0.,1.);return;}vec3 p=u*q.x+v*q.y+n*s;vec3 d=abs(p)-hf;
+void main(){vec2 q=(px()-.5*res-pan)/sc;if(abs(q.x+pan.x/sc)>win.x||abs(q.y+pan.y/sc)>win.y){o=vec4(0.,0.,0.,1.);return;}vec3 p=u*q.x+v*q.y+n*(s-k*length(q-at));vec3 d=abs(p)-hf;
  vec3 bg=vec3(win.x<50.?.12:0.);if(max(d.x,max(d.y,d.z))>1e-4){o=vec4(bg,1.);return;}
  vec4 c=look(p);o=vec4(mix(vec3(.13),c.rgb,c.a),1.);}`,
-block:head+`uniform vec3 eye,R,Dn,F,u,v;uniform float tf;uniform vec2 win,at;
+block:head+`uniform vec3 eye,R,Dn,F,u,v;uniform float tf;uniform vec2 win;
 void main(){vec2 q=(px()-.5*res)/(.5*res.y)*tf;vec3 d=F+R*q.x+Dn*q.y;
  vec3 iv=1./(d+vec3(1e-9)),a=(-hf-eye)*iv,b=(hf-eye)*iv,lo=min(a,b),hi=max(a,b);
  float t0=max(lo.x,max(lo.y,lo.z)),t1=min(hi.x,min(hi.y,hi.z));
- float h=dot(n,eye)-s,k=dot(n,d)*sign(h);if(k>=0.){o=vec4(0.);return;}
- float tp=abs(h)/-k,t=max(t0,tp);if(t>=t1){o=vec4(0.);return;}
+ float tp,t,h=dot(n,eye)-s,e=dot(n,d);bool cone=k>.002;
+ if(!cone){float q=e*sign(h);if(q>=0.){o=vec4(0.);return;}tp=abs(h)/-q;t=max(t0,tp);if(t>=t1){o=vec4(0.);return;}}
+ else{vec2 w0=vec2(dot(u,eye),dot(v,eye))-at,w1=vec2(dot(u,d),dot(v,d));float a=k*k*dot(w1,w1)-e*e,b=k*k*dot(w0,w1)-h*e,c=k*k*dot(w0,w0)-h*h,q=b*b-a*c,r1=1e9,r2=1e9;
+  if(q>=0.){q=sqrt(q);float x=abs(a)<1e-6?-c/(2.*b):(-b-q)/a,y=abs(a)<1e-6?-1.:(-b+q)/a;if(x<=0.||h+e*x>0.)x=1e9;if(y<=0.||h+e*y>0.)y=1e9;r1=min(x,y);r2=max(x,y);}
+  bool in0=h+k*length(w0)<=0.;float lo=in0?-1.:r1,hi=in0?r1:r2;
+  if(h>0.){tp=lo;t=max(t0,lo);if(t>=min(t1,hi)){o=vec4(0.);return;}}
+  else if(t0<min(t1,lo)-1e-4){tp=-1.;t=t0;}else{tp=hi;t=max(t0,hi);if(t>=t1){o=vec4(0.);return;}}}
  vec4 c=look(clamp(eye+d*t,-hf,hf));float sh=tp>=t0?1.:(t0==lo.y?.86:t0==lo.x?.55:.7);
- if(tp>=t0){vec3 w=eye+d*t;if(abs(dot(w,u)-at.x)>win.x||abs(dot(w,v)-at.y)>win.y)sh=.3;}
+ if(tp>=t0){vec3 w=eye+d*t;if(cone){vec2 g=vec2(dot(w,u),dot(w,v))-at;vec3 m=normalize(n+k*(u*g.x+v*g.y)/max(length(g),1e-4));sh=.72+.38*abs(dot(m,normalize(R*-.5-Dn*.75-F)));}if(abs(dot(w,u)-at.x)>win.x||abs(dot(w,v)-at.y)>win.y)sh=.3;}
  o=vec4(mix(vec3(.3),c.rgb,c.a)*sh,1.);}`};
 const prog={};let tex=null;
 function initGL(){
@@ -278,7 +288,7 @@ const put=(i,src)=>{gl.bindTexture(gl.TEXTURE_3D,tex);gl.texSubImage3D(gl.TEXTUR
 function paint(k,W,H,un,to){
   if(glc.width<W||glc.height<H){glc.width=Math.max(W,glc.width);glc.height=Math.max(H,glc.height)}
   const{p,loc}=prog[k];gl.viewport(0,0,W,H);gl.useProgram(p);
-  un={hf:half,n:B.n,s:st.s,frames:vol.n,blend:$('blend').checked?1:0,res:[W,H],...un};
+  un={k:cone()?st.k:0,at:tip(),hf:half,n:B.n,s:st.s,frames:vol.n,blend:$('blend').checked?1:0,res:[W,H],...un};
   for(const i in un)if(loc[i]){const v=un[i];Array.isArray(v)?gl['uniform'+v.length+'fv'](loc[i],v):gl.uniform1f(loc[i],v)}
   gl.drawArrays(gl.TRIANGLES,0,3);to.drawImage(glc,0,glc.height-H,W,H,0,0,W,H)}
 
@@ -294,6 +304,12 @@ let cam,view=1,ends=[];
 /* what is left of the block after the near side is cut away: does a ray from p to q cross it? */
 function cast(p,d,t0,t1){for(let i=0;i<3;i++){if(Math.abs(d[i])<1e-9){if(Math.abs(p[i])>half[i])return null;continue}
     const a=(-half[i]-p[i])/d[i],b=(half[i]-p[i])/d[i];t0=Math.max(t0,Math.min(a,b));t1=Math.min(t1,Math.max(a,b))}
+  if(cone()){const keep=dot(B.n,cam.eye)>st.s,k=st.k,a0=tip(),x=dot(B.u,p)-a0[0],y=dot(B.v,p)-a0[1],dx=dot(B.u,d),dy=dot(B.v,d),h=dot(B.n,p)-st.s,e=dot(B.n,d);
+    const a=k*k*(dx*dx+dy*dy)-e*e,b=k*k*(x*dx+y*dy)-h*e,c=k*k*(x*x+y*y)-h*h,q=b*b-a*c,ok=t=>isFinite(t)&&h+e*t<=1e-9,g=t=>h+e*t+k*Math.hypot(x+dx*t,y+dy*t)<=0;
+    const rt=(q<0?[]:Math.abs(a)<1e-9?[-c/(2*b)]:[(-b-Math.sqrt(q))/a,(-b+Math.sqrt(q))/a]).filter(ok).sort((m,n)=>m-n);let lo=1e9,hi=1e9;
+    if(rt.length===2)[lo,hi]=rt;else if(rt.length===1)g(rt[0]-1e-3)?(lo=-1e9,hi=rt[0]):(lo=rt[0]);else if(g(0))lo=-1e9;
+    const run=(m,n,cut)=>n-m>2e-3?{t:m,cut}:null;
+    return keep?run(Math.max(t0,lo),Math.min(t1,hi),lo>=t0):run(t0,Math.min(t1,lo),false)||run(Math.max(t0,hi),t1,hi>=t0)}
   const side=Math.sign(dot(B.n,cam.eye)-st.s)||1,h=side*(dot(B.n,p)-st.s),k=side*dot(B.n,d);let cut=false;
   if(Math.abs(k)<1e-9){if(h>1e-6)return null}else{const t=-h/k;if(k<0){if(t>t0){t0=t;cut=true}}else t1=Math.min(t1,t)}
   return t1-t0>2e-3?{t:t0,cut}:null}
@@ -316,35 +332,57 @@ function bezel(poly){const T=.013,rise=.9,k=dot(B.n,cam.f)<0?1:-1,face=B.n.map(v
   const off=t=>f.map((p,i)=>{const a=inn[(i+f.length-1)%f.length],b=inn[i],z=t/Math.max(.35,1+dot(a,b));return add(p,add(a,b),z)}),out=off(-T),ridge=off(0).map(p=>add(p,face,T*.6)),ins=off(T);
   glass.shade(f.map(cam.P),2*T*cam.H/2/(cam.dist*cam.tf)/dpr()+2);
   f.forEach((_,i)=>{const j=(i+1)%f.length;glass.facet([out[i],out[j],ridge[j],ridge[i]],norm(add(face,inn[i],-rise)),16);glass.facet([ridge[i],ridge[j],ins[j],ins[i]],norm(add(face,inn[i],rise)),16)})}
+/* where the cone leaves the block, as the same glass strip, with faint rings: each ring is one moment in time */
+function crater(){const N=96,T=.013,inside=p=>p.every((v,i)=>Math.abs(v)<=half[i]+1e-6),t=tip(),
+    skin=(a,b)=>{const x=a-t[0],y=b-t[1],l=Math.hypot(x,y)||1,k=dot(B.n,cam.eye)>st.s?1:-1;return norm(add(add(B.n,B.u,st.k*x/l),B.v,st.k*y/l)).map(v=>v*k)};
+  bx.lineWidth=dpr();
+  for(let j=1;j<9;j++){const R=j*.2/st.k;for(let i=0;i<N;i++){const f=i=>{const w=i/N*Math.PI*2;return surf(t[0]+Math.cos(w)*R,t[1]+Math.sin(w)*R)},p=f(i),q=f(i+1);if(!inside(p)||!inside(q))continue;const m=add(p,q).map(v=>v/2);if(cast(m,add(cam.eye,m,-1),4e-3,1))continue;
+    bx.strokeStyle='rgba(255,255,255,.3)';bx.beginPath();bx.moveTo(...cam.P(p));bx.lineTo(...cam.P(q));bx.stroke()}}
+  const strip=[[],[]],o=surf(...t);
+  if(st.win){const[w,h]=st.win.map(v=>v/2);for(let i=0;i<=N;i++){const z=i%N/N*4,f=z%1*2-1,[a,b]=[[f,-1],[1,f],[-f,1],[-1,-f]][z|0],x=t[0]+a*w,y=t[1]+b*h;strip[0].push({p:surf(x,y),d:norm(add(surf(t[0]+a*w*.95,t[1]+b*h*.95),surf(x,y),-1)),n:skin(x,y)})}}
+  else for(let i=0;i<=N;i++){const w=i/N*Math.PI*2,cw=Math.cos(w),sw=Math.sin(w),d=norm(add(add(B.n.map(v=>-v*st.k),B.u,cw),B.v,sw));let a=0,b=1e9;
+    for(let j=0;j<3;j++){if(Math.abs(d[j])<1e-9){if(Math.abs(o[j])>half[j])b=-1;continue}const x=(-half[j]-o[j])/d[j],y=(half[j]-o[j])/d[j];a=Math.max(a,Math.min(x,y));b=Math.min(b,Math.max(x,y))}
+    const n=skin(t[0]+cw,t[1]+sw),ok=b-a>.01;strip[0].push(ok&&{p:add(o,d,b),d:d.map(v=>-v),n});strip[1].push(ok&&a>0&&{p:add(o,d,a),d,n})}
+  for(const l of strip)for(let i=0;i<N;i++){const a=l[i],b=l[i+1];if(!a||!b)continue;const m=add(a.p,b.p).map(v=>v/2);if(!st.win&&cast(add(m,a.d,T),add(cam.eye,m,-1),6e-3,1))continue;
+    const pt=(e,z,up=0)=>add(add(e.p,e.d,z),e.n,up),A=[pt(a,-T),pt(a,0,T*.6),pt(a,T)],Z=[pt(b,-T),pt(b,0,T*.6),pt(b,T)];
+    glass.facet([A[0],Z[0],Z[1],A[1]],norm(add(a.n,a.d,-.9)),16);glass.facet([A[1],Z[1],Z[2],A[2]],norm(add(a.n,a.d,.9)),16)}}
 /* the normal: a six-sided crystal turned from one outline, drawn far facets first */
-function arrow(c,n,L){const S=6,line=[[-L-.05,0],[-L,.043],[-L+.055,.0125],[L-.13,.0125],[L-.085,.05],[L+.075,0]],e1=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),e2=cross(n,e1);
+function arrow(c,n,L){const S=6,line=[[-L,.0125],[L-.13,.0125],[L-.085,.05],[L+.075,0]],e1=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),e2=cross(n,e1);
   const at=(k,i)=>{const[z,w]=line[k],a=(i+.5)/S*Math.PI*2;return add(add(add(c,n,z),e1,Math.cos(a)*w),e2,Math.sin(a)*w)},list=[];
   for(let k=0;k<line.length-1;k++)for(let i=0;i<S;i++){const a=(i+1)/S*Math.PI*2,out=add(e1.map(v=>v*Math.cos(a)),e2,Math.sin(a)),dz=line[k+1][0]-line[k][0],dw=line[k+1][1]-line[k][1],N=norm(add(out.map(v=>v*dz),n,-dw));
     const pts=[at(k,i),at(k+1,i),at(k+1,i+1),at(k,i+1)].filter((p,j,l)=>Math.hypot(...add(p,l[(j+1)%4],-1))>1e-6),m=mean(pts),front=dot(N,add(cam.eye,m,-1))>0;if(front)list.push({pts,N,d:Math.hypot(...add(cam.eye,m,-1))})}
-  list.sort((a,b)=>b.d-a.d);for(const f of list)glass.shade(f.pts.map(cam.P),2.4);for(const f of list)glass.facet(f.pts,f.N,30)}
+  list.sort((a,b)=>b.d-a.d);const ball=add(c,n,-L),near=dot(n,cam.f)>0;if(!near)orb(ball,.046);
+  for(const f of list)glass.shade(f.pts.map(cam.P),2.4);for(const f of list)glass.facet(f.pts,f.N,30);if(near)orb(ball,.046)}
+/* a glass sphere: like a real one, it shows the scene behind it small and upside down */
+function orb(c,size){const r=dpr(),[x,y]=cam.P(c),e=cam.P(add(c,cam.R,size)),R=Math.hypot(e[0]-x,e[1]-y),ring=(q,a,b)=>{const g=bx.createRadialGradient(x+a*R,y+b*R,0,x,y,R);for(const[k,v]of q)g.addColorStop(k,v);bx.fillStyle=g;bx.fillRect(x-R,y-R,2*R,2*R)};
+  bx.save();bx.beginPath();bx.arc(x,y,R+1.2*r,0,7);bx.fillStyle='rgba(0,0,0,.4)';bx.fill();bx.beginPath();bx.arc(x,y,R,0,7);bx.save();bx.clip();bx.fillStyle='#000';bx.fill();
+  bx.save();bx.translate(x,y);bx.scale(-.42,-.42);bx.drawImage(glass.img,-x,-y);bx.restore();
+  ring([[0,'hsla(210,80%,96%,.10)'],[.6,'hsla(215,70%,90%,.08)'],[.86,'hsla(265,65%,88%,.26)'],[1,'hsla(200,80%,94%,.7)']],0,0);
+  ring([[0,'hsla(330,70%,92%,.34)'],[.45,'hsla(330,70%,92%,0)']],.42,.5);
+  bx.restore();bx.beginPath();bx.arc(x,y,R,0,7);bx.lineWidth=.8*r;bx.strokeStyle='rgba(255,255,255,.75)';bx.stroke();
+  bx.translate(x-.36*R,y-.42*R);bx.rotate(-.7);bx.scale(1,.55);bx.beginPath();bx.arc(0,0,.24*R,0,7);bx.fillStyle='rgba(255,255,255,.92)';bx.fill();bx.restore()}
 function draw(){
   const ink=getComputedStyle(block).color,r=dpr();
   let[W,H]=fit(slice);
   const ex=shown||st.fit,at=aim(),win=st.win?st.win.map(v=>v/2):[99,99],sc=view=Math.min(W/ex[0],H/ex[1])*.97;
   paint('slice',W,H,{u:B.u,v:B.v,sc,win,pan:at.map(v=>-v*sc)},sx);
   [W,H]=fit(block);cam=camera(W,H);bx.clearRect(0,0,W,H);
-  paint('block',W,H,{u:B.u,v:B.v,win,at,eye:cam.eye,R:cam.R,Dn:cam.Dn,F:cam.f,tf:cam.tf},bx);
+  paint('block',W,H,{u:B.u,v:B.v,win,at:cone()?tip():at,eye:cam.eye,R:cam.R,Dn:cam.Dn,F:cam.f,tf:cam.tf},bx);
   const line=(p,q,w,c,a)=>{bx.globalAlpha=a;bx.strokeStyle=c;bx.lineWidth=w*r;bx.beginPath();bx.moveTo(...p);bx.lineTo(...q);bx.stroke();bx.globalAlpha=1};
   bx.lineCap=bx.lineJoin='round';
-  const side=Math.sign(dot(B.n,cam.eye)-st.s)||1;
   for(const[i,j]of E){const a=corner(i),d=add(corner(j),a,-1),N=48,on=k=>add(a,d,k/N);let from=0,was=-1;
-    for(let k=0;k<=N;k++){let now=-1;if(k<N){const m=on(k+.5);if(!cast(m,add(cam.eye,m,-1),1e-3,1))now=side*(dot(B.n,m)-st.s)>0?0:1}
+    for(let k=0;k<=N;k++){let now=-1;if(k<N){const m=on(k+.5);if(!cast(m,add(cam.eye,m,-1),1e-3,1))now=(depthAt(m)>st.s)===(dot(B.n,cam.eye)>st.s)?0:1}
       if(now!==was){if(was>=0)line(cam.P(on(from)),cam.P(on(k)),was?1.5:1,ink,was?.8:.38);from=k;was=now}}}
-  const poly=polygon();glass.shot(W,H);
+  const poly=cone()?[]:polygon();glass.shot(W,H);if(cone())crater();
   if(poly.length>2){if(st.win){bx.strokeStyle='rgba(255,255,255,.4)';bx.lineWidth=r;bx.beginPath();for(const p of poly)bx.lineTo(...cam.P(p));bx.closePath();bx.stroke()}else bezel(poly)}
-  if(st.win)bezel([[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>add(add(B.n.map(c=>c*st.s),B.u,at[0]+i*win[0]),B.v,at[1]+j*win[1])));
+  if(st.win&&!cone())bezel([[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>add(add(B.n.map(c=>c*st.s),B.u,at[0]+i*win[0]),B.v,at[1]+j*win[1])));
   /* axis names sit just outside the front edges */
   bx.font=`400 ${12*r}px Geist,system-ui,sans-serif`;bx.fillStyle=ink;bx.textBaseline='middle';bx.textAlign='center';
   const g=.075,[X,Y,Z]=half,sd=cam.eye[0]<0?1:-1,fr=cam.eye[2]<0?-1:1;
   const put3=(t,p)=>{const[x,y]=cam.P(p),m=bx.measureText(t.toUpperCase()).width/2+4*r;bx.fillText(t.toUpperCase(),clamp(x,m,W-m),clamp(y,10*r,H-10*r))};
   put3('width',[0,Y+g,fr*(Z+g*.4)]);put3('height',[sd*(X+g*1.3),0,fr*Z]);put3('time 0 s',[-sd*(X+g),Y+g,-Z]);put3(tidy(vol.dur)+' s',[-sd*(X+g),Y+g,Z]);
-  /* the normal: a crystal point in the direction of travel, a cut stone behind */
-  const c=st.at?here():poly.length>2?mean(poly):B.n.map(v=>v*st.s),L=.34;
+  /* the normal: a crystal point in the direction of travel, a glass sphere behind */
+  const c=st.at?here():poly.length>2?mean(poly):centre(),L=.34;
   ends=[1,-1].map(k=>({k,p:cam.P(add(c,B.n,k*L)),front:k*dot(B.n,cam.f)<0}));
   arrow(c,st.dir>0?B.n:B.n.map(v=>-v),L);
   labels(poly)}
@@ -352,23 +390,25 @@ const tidy=v=>(Math.round(v*10)/10).toString();
 const flow=(v,a,b)=>v*v<.02?'':v>0?a:b;
 const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
 function labels(poly){
-  const way=flow(B.u[2],'→','←')+' '+flow(B.v[2],'↓','↑');set($('axes'),way.trim()&&'Time '+way.trim());
-  if(st.win)for(const[ax,i,k]of[[B.u,0,1],[B.u,0,-1],[B.v,1,1],[B.v,1,-1]]){const f=p=>k*(dot(ax,p)-st.at[i])-st.win[i]/2,out=[];
+  if(cone()){const e=extent(),t0=tip(),m=st.win?t0:[0,0];poly=[];for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){const q=surf(m[0]+(i/16-.5)*e[0],m[1]+(j/16-.5)*e[1]);if(q.every((v,i)=>Math.abs(v)<=half[i]+1e-6))poly.push(q)}}
+  const way=cone()&&Math.abs(B.n[2])>.9?(B.n[2]>0?'centre later, edges earlier':'centre earlier, edges later'):flow(B.u[2],'→','←')+' '+flow(B.v[2],'↓','↑');set($('axes'),way.trim()&&(/[a-z]/.test(way)?way:'Time '+way.trim()));
+  if(st.win&&!cone())for(const[ax,i,k]of[[B.u,0,1],[B.u,0,-1],[B.v,1,1],[B.v,1,-1]]){const f=p=>k*(dot(ax,p)-st.at[i])-st.win[i]/2,out=[];
     poly.forEach((p,j)=>{const q=poly[(j+1)%poly.length],a=f(p),b=f(q);if(a<=0)out.push(p);if(a*b<0)out.push(add(p,add(q,p,-1),a/(a-b)))});poly=out}
   const t=poly.map(p=>(p[2]/half[2]+1)/2*vol.dur),a=Math.min(...t),b=Math.max(...t);
   set($('where'),!t.length?'Outside the block':b-a<.05?`${a.toFixed(1)} s`:`${a.toFixed(1)} to ${b.toFixed(1)} s`);
   if(document.activeElement!==$('scrub')||!scrubbing)$('scrub').value=frac();
   for(const s of SL){const v=s.get();if(+$(s.id).value!==v)$(s.id).value=v;set($(s.id+'o'),s.show(v))}
-  for(const b of $('presets').children){const p=PRE[b.dataset.i],d=Math.abs(st.q.reduce((s,v,i)=>s+v*p.q[i],0));b.setAttribute('aria-pressed',d>.99999)}
-  const act=st.playing?'Pause':'Play';if($('play').ariaLabel!==act){$('play').ariaLabel=act;$('play').querySelector('path').setAttribute('d',st.playing?'M3 1.5h3.5v13H3zM9.5 1.5H13v13H9.5z':'M3 1.5v13L14 8z')}$('rev').setAttribute('aria-pressed',st.dir<0)}
+  for(const b of $('presets').children){const p=PRE[b.dataset.i],d=Math.abs(st.q.reduce((s,v,i)=>s+v*p.q[i],0));b.setAttribute('aria-pressed',d>.99999&&(p.k>0)===cone())}
+  const act=st.playing?'Pause':st.dir<0?'Play backwards':'Play';if($('play').ariaLabel!==act){$('play').ariaLabel=act;$('play').querySelector('path').setAttribute('d',st.playing?'M3 1.5h3.5v13H3zM9.5 1.5H13v13H9.5z':st.dir<0?'M13 1.5v13L2 8z':'M3 1.5v13L14 8z')}$('rev').setAttribute('aria-pressed',st.dir<0)}
 
 /* ---------- controls ---------- */
-const PRE=[['Standard',0,0,0],['Columns',-90,0,0],['Rows',0,90,0],['Diagonal',-45,0,0],['Corner',-40,32,0]].map(([name,yaw,tilt,roll])=>({name,e:{yaw,tilt,roll},q:fromE({yaw,tilt,roll})}));
+const PRE=[['Standard',0,0,0],['Columns',-90,0,0],['Rows',0,90,0],['Diagonal',-45,0,0],['Corner',-40,32,0],['Cone',0,0,0,1.5]].map(([name,yaw,tilt,roll,k=0])=>({name,k,e:{yaw,tilt,roll},q:fromE({yaw,tilt,roll})}));
 $('presets').innerHTML=PRE.map((p,i)=>`<button data-i="${i}">${p.name}</button>`).join('');
-$('presets').onclick=e=>{const b=e.target.closest('button');if(b)+b.dataset.i?goTo(PRE[b.dataset.i].e):reset()};
+$('presets').onclick=e=>{const b=e.target.closest('button');if(b)pre(+b.dataset.i)};
 const deg=v=>Math.round(v)+'°',ang=(id,name,k,lim)=>({id,name,min:-lim,max:lim,step:1,get:()=>st.e[k],show:deg,put:v=>{anim=null;st.e[k]=v;turn(fromE(st.e))}});
 const side=(id,name,i)=>({id,name,min:.03,max:3,step:.01,get:()=>extent()[i],show:v=>st.win?Math.round(v/half[0]*50)+'%':'Full',put:v=>{sheet();st.win=st.win.map((w,k)=>k===i?v:w);dirty=true}});
 const SL=[side('swide','Width',0),side('stall','Height',1),ang('syaw','Turn','yaw',180),ang('stilt','Tilt','tilt',90),ang('sroll','Roll','roll',180),
+  {id:'scone',name:'Cone',min:0,max:4,step:.01,get:()=>st.k,show:v=>cone()?v.toFixed(2):'Flat',put:v=>{anim=null;const f=frac();st.k=v;setFrac(f)}},
   {id:'sdepth',name:'Time depth',min:.2,max:4,step:.05,get:()=>st.depth,show:v=>v.toFixed(2)+'×',put:v=>{const f=frac();st.depth=v;sizeBox();setFrac(f)}}];
 $('sliders').innerHTML=SL.map(s=>`<label for="${s.id}">${s.name}</label><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.id==='sdepth'?s.step:'any'}"><output id="${s.id}o" for="${s.id}"></output>`).join('');
 for(const s of SL)$(s.id).oninput=e=>s.put(+e.target.value);
@@ -379,8 +419,12 @@ const toggle=()=>{st.playing=!st.playing;const f=frac();if(st.playing&&(st.dir>0
 const step=k=>{st.playing=false;st.s=clamp(st.s+k*2*half[2]/vol.n,...lims());pivot=null;dirty=true};
 $('play').onclick=toggle;$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 $('rev').onclick=()=>{st.dir*=-1;dirty=true};
-$('speed').onchange=e=>st.speed=+e.target.value;$('loop').onchange=e=>st.loop=e.target.value;
-$('blend').onchange=()=>dirty=true;$('level').onclick=()=>goTo({...st.e,roll:0});
+$('speed').onchange=e=>st.speed=+e.target.value;
+/* what happens at the end: around again, back and forth, or stop */
+const ENDS={loop:['Loop','M11 1.500l2.500 2.500L11 6.500M2.500 7.500V6a2 2 0 0 1 2-2h9M5 14.500L2.500 12 5 9.500M13.500 8.500V10a2 2 0 0 1-2 2h-9'],bounce:['Back and forth','M1.500 3v10M14.500 3v10M4 8h8M6 6L4 8l2 2M10 6l2 2-2 2'],once:['Stop at the end','M2 8h9M8 5l3 3-3 3M14 3.500v9']};
+const ending=k=>{st.loop=ENDS[k]?k:'loop';const[n,d]=ENDS[st.loop],b=$('loop');b.title=b.ariaLabel='At the end: '+n;b.querySelector('path').setAttribute('d',d)};
+$('loop').onclick=()=>{const k=Object.keys(ENDS);ending(k[(k.indexOf(st.loop)+1)%3])};
+$('blend').onchange=()=>dirty=true;$('level').onclick=()=>goTo({...st.e,roll:0},st.k);
 if(!document.fullscreenEnabled)$('full').hidden=true;
 $('full').onclick=()=>$('slicev').requestFullscreen().catch(()=>say('Full screen is blocked here. Open the page in its own tab to use it.'));
 /* flying: held keys, eased so that starts and stops are soft */
@@ -391,20 +435,20 @@ function sheet(){if(st.win)return;st.win=extent();if(!st.at){const c=B.n.map(v=>
 function grow(x,y){sheet();const k=[x,y].map(Math.exp),n=st.win.map((v,i)=>v*k[i]);if(n.every((v,i)=>k[i]===1||(v>=.03||k[i]>1)&&(v<=5||k[i]<1))){st.win=n;dirty=true}}
 addEventListener('keyup',e=>{keys.delete(e.code);shift=e.shiftKey});addEventListener('blur',()=>keys.clear());
 addEventListener('keydown',e=>{shift=e.shiftKey},true);
-for(const i of['speed','loop','detail'])$(i).addEventListener('change',e=>e.target.blur());
+for(const i of['speed','detail'])$(i).addEventListener('change',e=>e.target.blur());
 function fly(dt){const h=k=>keys.has('Key'+k)?1:0,t=h('E')-h('Q'),want=[h('W')-h('S'),h('D')-h('A'),shift?0:t,shift?t:0,h('X')-h('Z')+h('V')*(shift?-1:1),h('X')-h('Z')+h('C')*(shift?-1:1)];
   if(want[0]&&!recorder)st.playing=false;const ease=still?1:1-Math.exp(-dt*12);
   want.forEach((w,i)=>{vel[i]+=(w-vel[i])*ease;if(!w&&Math.abs(vel[i])<.004)vel[i]=0});const[f,x,y,z,gx,gy]=vel;if(gx||gy)grow(gx*dt*1.2,gy*dt*1.2);
   if(y||z)steer(y*dt*1.1,0,z*dt*1.1);
   if(want[1]&&!st.at)st.at=aim();
-  if(f||x){if(st.at)stand(add(add(here(),B.n,f*dt*.5),B.u,x*dt*.5));else{const r=reach(B.n);st.s=clamp(st.s+f*dt*.5,-r,r);pivot=null;dirty=true}}}
+  if(f||x){if(st.at)stand(add(add(here(),B.n,f*dt*.5),B.u,x*dt*.5));else{st.s=clamp(st.s+f*dt*.5,...lims());pivot=null;dirty=true}}}
 addEventListener('keydown',e=>{
   if($('lib').open||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input[type=number],input[type=search],select'))return;const k=e.key,a=3*D;
   if(FLY.includes(e.code)){keys.add(e.code);anim=null;e.preventDefault();return}
   if(e.target.matches('input'))return;
   if(k===' '){if(e.target.matches('button'))return;toggle()}else if(k===','||k==='.')step(k==='.'?1:-1);
   else if(k==='ArrowLeft'||k==='ArrowRight')steer(k==='ArrowRight'?a:-a,0);else if(k==='ArrowUp'||k==='ArrowDown')steer(0,k==='ArrowDown'?a:-a);
-  else if(k>='1'&&k<=String(PRE.length))k==='1'?reset():goTo(PRE[k-1].e);else return;
+  else if(k>='1'&&k<=String(PRE.length))pre(k-1);else return;
   e.preventDefault()});
 
 /* dragging */
@@ -563,8 +607,8 @@ const ro=new ResizeObserver(()=>dirty=true);ro.observe(slice);ro.observe(block);
 const mo=new MutationObserver(()=>dirty=true);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>dirty=true);document.fonts?.ready.then(()=>dirty=true);
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>({e:st.e,f:frac(),depth:st.depth,dir:st.dir,speed:st.speed,loop:st.loop,blend:$('blend').checked,win:st.win,at:st.at}));
-function start(d){d=d||{};st.e={yaw:-38,tilt:14,roll:0,...d.e};st.depth=d.depth||1.6;st.dir=d.dir||1;st.speed=d.speed||4;st.loop=d.loop||'loop';st.win=d.win||null;st.at=d.at||null;$('speed').value=st.speed;$('loop').value=st.loop;$('blend').checked=d.blend??true;
+hot?.snapshot?.(()=>({e:st.e,f:frac(),depth:st.depth,dir:st.dir,speed:st.speed,loop:st.loop,blend:$('blend').checked,win:st.win,at:st.at,k:st.k}));
+function start(d){d=d||{};st.e={yaw:-38,tilt:14,roll:0,...d.e};st.depth=d.depth||1.6;st.dir=d.dir||1;st.speed=d.speed||4;st.loop=d.loop||'loop';st.win=d.win||null;st.at=d.at||null;st.k=d.k||0;$('speed').value=st.speed;ending(st.loop);$('blend').checked=d.blend??true;
   if(!initGL())return;st.q=fromE(st.e);Object.assign(vol,{w:448,h:252});sizeBox();basis();setFrac(d.f??.44);sample();requestAnimationFrame(tick)}
 hot?.ready?hot.ready(start):start(hot?.data);
 }
