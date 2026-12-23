@@ -4,10 +4,15 @@
 <meta charset="utf-8">
 <title>Slice player</title>
 <meta name="claude:search" content="A video player that treats a clip as a solid block of width, height and time, and plays it by pushing a flat plane through the block in any direction. It opens on a sunset timelapse, and takes any video file. You tilt the plane by dragging or fly through with WASD and QE, and scrub or play along its normal. Shows the current slice beside a 3D cutaway of the block, in a plain black interface with uppercase labels. Also known as slit-scan, space-time volume or video cube viewer.">
+<meta name="description" content="Treat a video as a solid block of time and slice it at any angle.">
+<meta property="og:title" content="Slice player">
+<meta property="og:description" content="Treat a video as a solid block of time and slice it at any angle.">
+<meta property="og:image" content="https://agomezvasq.github.io/slice-player/card.jpg">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap">
 <style>
-:root{color-scheme:dark;--bg:#000;--ink:#fff;--mute:#8f8f8f;--line:#2b2b2b;--hot:#ff4d94;--claude-color:#fff;--claude-background:#000}
+:root{color-scheme:dark;--bg:#000;--ink:#fff;--mute:#8f8f8f;--line:#2b2b2b;--claude-color:#fff;--claude-background:#000}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 Geist,system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;display:flex;flex-direction:column;overflow-x:clip}
@@ -54,7 +59,7 @@ claude-header{flex:none}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:0}
 main section{display:flex;flex-direction:column;min-height:0}
 .view{position:relative;flex:1;min-height:200px}
-.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;color:#fff;caret-color:var(--hot);background:#000}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab;color:#fff;background:#000}
 .transport{padding:4px 20px 14px}
 #play{width:40px;margin-left:-12px;display:grid;place-items:center}
 .read{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 20px;color:var(--mute);min-height:20px;font-variant-numeric:tabular-nums}
@@ -126,7 +131,7 @@ summary:hover,details[open]>summary{color:var(--ink)}
       <dl>
         <dt>W S</dt><dd>Forward and back</dd><dt>A D</dt><dd>Sideways</dd><dt>Q E</dt><dd>Turn; hold Shift to roll</dd><dt>Arrows</dt><dd>Tilt and turn</dd>
         <dt>Z X</dt><dd>Smaller and larger plane</dd><dt>C V</dt><dd>Taller and wider; hold Shift to reverse</dd><dt>Space</dt><dd>Play or pause</dd>
-        <dt>Slice</dt><dd>Drag to tilt, scroll to travel, double-click to reset</dd><dt>Block</dt><dd>Drag a handle to tilt, the cut face to push, anywhere else to look around</dd>
+        <dt>Slice</dt><dd>Drag to tilt, scroll to travel, double-click to reset</dd><dt>Block</dt><dd>Drag a crystal tip to tilt, the cut face to push, anywhere else to look around</dd>
       </dl>
     </details>
   </div>
@@ -292,8 +297,33 @@ function cast(p,d,t0,t1){for(let i=0;i<3;i++){if(Math.abs(d[i])<1e-9){if(Math.ab
   const side=Math.sign(dot(B.n,cam.eye)-st.s)||1,h=side*(dot(B.n,p)-st.s),k=side*dot(B.n,d);let cut=false;
   if(Math.abs(k)<1e-9){if(h>1e-6)return null}else{const t=-h/k;if(k<0){if(t>t0){t0=t;cut=true}}else t1=Math.min(t1,t)}
   return t1-t0>2e-3?{t:t0,cut}:null}
+/* cut glass: every facet bends the picture behind it, tints it like a prism and catches one lamp above the viewer's left shoulder */
+const glass={img:document.createElement('canvas'),
+  shot(W,H){const c=this.img;if(c.width!==W||c.height!==H){c.width=W;c.height=H}const x=c.getContext('2d');x.globalCompositeOperation='copy';x.drawImage(glc,0,glc.height-H,W,H,0,0,W,H)},
+  facet(pts,N,bend){const r=dpr(),q=pts.map(cam.P),V=cam.f.map(v=>-v);if(dot(N,V)<0)N=N.map(v=>-v);
+    const lamp=norm(add(add(V,cam.R,-.75),cam.Dn,-1.1)),mid=norm(add(lamp,V)),nx=dot(N,cam.R),ny=dot(N,cam.Dn),rim=(1-dot(N,V))**2,glint=Math.max(0,dot(N,mid))**26,soft=Math.max(0,dot(N,lamp));
+    const xs=q.map(p=>p[0]),ys=q.map(p=>p[1]),x0=Math.max(0,Math.floor(Math.min(...xs))-1),y0=Math.max(0,Math.floor(Math.min(...ys))-1),w=Math.min(cam.W,Math.ceil(Math.max(...xs))+1)-x0,h=Math.min(cam.H,Math.ceil(Math.max(...ys))+1)-y0;if(w<1||h<1)return;
+    bx.save();bx.beginPath();for(const p of q)bx.lineTo(...p);bx.closePath();bx.save();bx.clip();
+    bx.drawImage(this.img,clamp(x0+nx*bend*r,0,cam.W-w),clamp(y0+ny*bend*r,0,cam.H-h),w,h,x0,y0,w,h);
+    const g=bx.createLinearGradient(x0,y0,x0+w,y0+h),a=.1+.34*rim+.22*soft+.75*glint,hue=205+80*nx-50*ny;
+    g.addColorStop(0,`hsla(${hue},75%,90%,${Math.min(1,a*1.25)})`);g.addColorStop(.55,`hsla(${hue+45},60%,86%,${a*.6})`);g.addColorStop(1,`hsla(${hue+100},70%,90%,${a})`);
+    bx.fillStyle=g;bx.fillRect(x0,y0,w,h);bx.restore();
+    bx.lineWidth=.7*r;bx.strokeStyle=`rgba(255,255,255,${.28+.6*glint+.2*soft})`;bx.stroke();bx.restore()},
+  shade(q,w){bx.save();bx.lineJoin='round';bx.strokeStyle='rgba(0,0,0,.38)';bx.lineWidth=w*dpr();bx.beginPath();for(const p of q)bx.lineTo(...p);bx.closePath();bx.stroke();bx.restore()}};
+/* the plane's edge: a glass strip with a ridge along the middle, so each side has two bevels */
+function bezel(poly){const T=.013,rise=.9,k=dot(B.n,cam.f)<0?1:-1,face=B.n.map(v=>v*k),f=poly.filter((p,i)=>Math.hypot(...add(p,poly[(i+1)%poly.length],-1))>1e-4);if(f.length<3)return;
+  const m=mean(f),dir=f.map((p,i)=>norm(add(f[(i+1)%f.length],p,-1))),inn=dir.map((d,i)=>{const n=norm(cross(face,d));return dot(n,add(m,f[i],-1))<0?n.map(v=>-v):n});
+  const off=t=>f.map((p,i)=>{const a=inn[(i+f.length-1)%f.length],b=inn[i],z=t/Math.max(.35,1+dot(a,b));return add(p,add(a,b),z)}),out=off(-T),ridge=off(0).map(p=>add(p,face,T*.6)),ins=off(T);
+  glass.shade(f.map(cam.P),2*T*cam.H/2/(cam.dist*cam.tf)/dpr()+2);
+  f.forEach((_,i)=>{const j=(i+1)%f.length;glass.facet([out[i],out[j],ridge[j],ridge[i]],norm(add(face,inn[i],-rise)),16);glass.facet([ridge[i],ridge[j],ins[j],ins[i]],norm(add(face,inn[i],rise)),16)})}
+/* the normal: a six-sided crystal turned from one outline, drawn far facets first */
+function arrow(c,n,L){const S=6,line=[[-L-.05,0],[-L,.043],[-L+.055,.0125],[L-.13,.0125],[L-.085,.05],[L+.075,0]],e1=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),e2=cross(n,e1);
+  const at=(k,i)=>{const[z,w]=line[k],a=(i+.5)/S*Math.PI*2;return add(add(add(c,n,z),e1,Math.cos(a)*w),e2,Math.sin(a)*w)},list=[];
+  for(let k=0;k<line.length-1;k++)for(let i=0;i<S;i++){const a=(i+1)/S*Math.PI*2,out=add(e1.map(v=>v*Math.cos(a)),e2,Math.sin(a)),dz=line[k+1][0]-line[k][0],dw=line[k+1][1]-line[k][1],N=norm(add(out.map(v=>v*dz),n,-dw));
+    const pts=[at(k,i),at(k+1,i),at(k+1,i+1),at(k,i+1)].filter((p,j,l)=>Math.hypot(...add(p,l[(j+1)%4],-1))>1e-6),m=mean(pts),front=dot(N,add(cam.eye,m,-1))>0;if(front)list.push({pts,N,d:Math.hypot(...add(cam.eye,m,-1))})}
+  list.sort((a,b)=>b.d-a.d);for(const f of list)glass.shade(f.pts.map(cam.P),2.4);for(const f of list)glass.facet(f.pts,f.N,30)}
 function draw(){
-  const hot=getComputedStyle(block).caretColor,ink=getComputedStyle(block).color,r=dpr();
+  const ink=getComputedStyle(block).color,r=dpr();
   let[W,H]=fit(slice);
   const ex=shown||st.fit,at=aim(),win=st.win?st.win.map(v=>v/2):[99,99],sc=view=Math.min(W/ex[0],H/ex[1])*.97;
   paint('slice',W,H,{u:B.u,v:B.v,sc,win,pan:at.map(v=>-v*sc)},sx);
@@ -302,25 +332,21 @@ function draw(){
   const line=(p,q,w,c,a)=>{bx.globalAlpha=a;bx.strokeStyle=c;bx.lineWidth=w*r;bx.beginPath();bx.moveTo(...p);bx.lineTo(...q);bx.stroke();bx.globalAlpha=1};
   bx.lineCap=bx.lineJoin='round';
   const side=Math.sign(dot(B.n,cam.eye)-st.s)||1;
-  for(const[i,j]of E){const a=corner(i),b=corner(j),N=24;for(let k=0;k<N;k++){const p=add(a,add(b,a,-1),k/N),q=add(a,add(b,a,-1),(k+1)/N),m=add(p,q).map(v=>v/2);
-    if(cast(m,add(cam.eye,m,-1),1e-3,1))continue;const gone=side*(dot(B.n,m)-st.s)>0;line(cam.P(p),cam.P(q),gone?1:1.5,ink,gone?.38:.8)}}
-  const poly=polygon(),ring=(p,w)=>{bx.strokeStyle=hot;bx.lineWidth=w*r;bx.beginPath();p.forEach((p,i)=>bx[i?'lineTo':'moveTo'](...cam.P(p)));bx.closePath();bx.stroke()};
-  if(poly.length>2){ring(poly,st.win?1:2.5)}
-  if(st.win)ring([[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>add(add(B.n.map(c=>c*st.s),B.u,at[0]+i*win[0]),B.v,at[1]+j*win[1])),3);
+  for(const[i,j]of E){const a=corner(i),d=add(corner(j),a,-1),N=48,on=k=>add(a,d,k/N);let from=0,was=-1;
+    for(let k=0;k<=N;k++){let now=-1;if(k<N){const m=on(k+.5);if(!cast(m,add(cam.eye,m,-1),1e-3,1))now=side*(dot(B.n,m)-st.s)>0?0:1}
+      if(now!==was){if(was>=0)line(cam.P(on(from)),cam.P(on(k)),was?1.5:1,ink,was?.8:.38);from=k;was=now}}}
+  const poly=polygon();glass.shot(W,H);
+  if(poly.length>2){if(st.win){bx.strokeStyle='rgba(255,255,255,.4)';bx.lineWidth=r;bx.beginPath();for(const p of poly)bx.lineTo(...cam.P(p));bx.closePath();bx.stroke()}else bezel(poly)}
+  if(st.win)bezel([[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>add(add(B.n.map(c=>c*st.s),B.u,at[0]+i*win[0]),B.v,at[1]+j*win[1])));
   /* axis names sit just outside the front edges */
   bx.font=`400 ${12*r}px Geist,system-ui,sans-serif`;bx.fillStyle=ink;bx.textBaseline='middle';bx.textAlign='center';
   const g=.075,[X,Y,Z]=half,sd=cam.eye[0]<0?1:-1,fr=cam.eye[2]<0?-1:1;
   const put3=(t,p)=>{const[x,y]=cam.P(p),m=bx.measureText(t.toUpperCase()).width/2+4*r;bx.fillText(t.toUpperCase(),clamp(x,m,W-m),clamp(y,10*r,H-10*r))};
   put3('width',[0,Y+g,fr*(Z+g*.4)]);put3('height',[sd*(X+g*1.3),0,fr*Z]);put3('time 0 s',[-sd*(X+g),Y+g,-Z]);put3(tidy(vol.dur)+' s',[-sd*(X+g),Y+g,Z]);
-  /* the normal: arrowhead in the direction of travel, a knob behind */
+  /* the normal: a crystal point in the direction of travel, a cut stone behind */
   const c=st.at?here():poly.length>2?mean(poly):B.n.map(v=>v*st.s),L=.34;
   ends=[1,-1].map(k=>({k,p:cam.P(add(c,B.n,k*L)),front:k*dot(B.n,cam.f)<0}));
-  const tip=ends[st.dir>0?0:1],tail=ends[st.dir>0?1:0],o=cam.P(c);
-  for(const e of[tip,tail]){line(o,e.p,5,'#000',.7);line(o,e.p,2.5,hot,1)}
-  const an=Math.atan2(tip.p[1]-tail.p[1],tip.p[0]-tail.p[0]),z=11*r;
-  bx.fillStyle=hot;bx.strokeStyle='#000';bx.lineWidth=2*r;
-  bx.beginPath();for(const[a,l]of[[0,1.25],[2.45,1.1],[-2.45,1.1]])bx.lineTo(tip.p[0]+Math.cos(an+a)*z*l,tip.p[1]+Math.sin(an+a)*z*l);bx.closePath();bx.stroke();bx.fill();
-  bx.beginPath();bx.arc(...tail.p,8*r,0,7);bx.stroke();bx.fill();
+  arrow(c,st.dir>0?B.n:B.n.map(v=>-v),L);
   labels(poly)}
 const tidy=v=>(Math.round(v*10)/10).toString();
 const flow=(v,a,b)=>v*v<.02?'':v>0?a:b;
@@ -337,7 +363,7 @@ function labels(poly){
   const act=st.playing?'Pause':'Play';if($('play').ariaLabel!==act){$('play').ariaLabel=act;$('play').querySelector('path').setAttribute('d',st.playing?'M3 1.5h3.5v13H3zM9.5 1.5H13v13H9.5z':'M3 1.5v13L14 8z')}$('rev').setAttribute('aria-pressed',st.dir<0)}
 
 /* ---------- controls ---------- */
-const PRE=[['Reset',0,0,0],['Columns',-90,0,0],['Rows',0,90,0],['Diagonal',-45,0,0],['Corner',-40,32,0]].map(([name,yaw,tilt,roll])=>({name,e:{yaw,tilt,roll},q:fromE({yaw,tilt,roll})}));
+const PRE=[['Standard',0,0,0],['Columns',-90,0,0],['Rows',0,90,0],['Diagonal',-45,0,0],['Corner',-40,32,0]].map(([name,yaw,tilt,roll])=>({name,e:{yaw,tilt,roll},q:fromE({yaw,tilt,roll})}));
 $('presets').innerHTML=PRE.map((p,i)=>`<button data-i="${i}">${p.name}</button>`).join('');
 $('presets').onclick=e=>{const b=e.target.closest('button');if(b)+b.dataset.i?goTo(PRE[b.dataset.i].e):reset()};
 const deg=v=>Math.round(v)+'°',ang=(id,name,k,lim)=>({id,name,min:-lim,max:lim,step:1,get:()=>st.e[k],show:deg,put:v=>{anim=null;st.e[k]=v;turn(fromE(st.e))}});

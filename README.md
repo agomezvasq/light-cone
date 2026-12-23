@@ -32,7 +32,7 @@ Use **Free videos** to search [Wikimedia Commons](https://commons.wikimedia.org)
 | C / V | Taller / wider plane (hold Shift to reverse) |
 | Space | Play or pause |
 | , / . | Step back / forward |
-| 1 to 5 | Presets: Reset, Columns, Rows, Diagonal, Corner |
+| 1 to 5 | Presets: Standard, Columns, Rows, Diagonal, Corner |
 | Drag the slice | Tilt the plane |
 | Scroll on the slice | Move along the normal |
 | Double-click the slice | Reset the plane's size and position |
@@ -52,3 +52,4 @@ Frame count and resolution are limited to fit in graphics memory. Load a shorter
 - `f1.jpg` to `f8.jpg`: 480 frames of the sample clip, for a fast first view
 - `sunset.mp4`: the full sample clip, fetched when you load another range
 - `thumb.jpg`: the sample clip's picture in the free videos list
+- `card.jpg`: the picture shown when the link is shared
