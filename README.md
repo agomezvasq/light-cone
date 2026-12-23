@@ -1,0 +1,51 @@
+# Slice player
+
+Play a video in any direction. **[Try it](https://agomezvasq.github.io/slice-player/)**
+
+A video is a stack of frames, so it can be treated as a solid block: width × height × time. Normal playback pushes a flat plane through that block with its normal pointing along time. Slice player lets you point that plane anywhere, move it along its own normal, and see what it cuts.
+
+![A sunset timelapse cut diagonally, so one image runs from dusk to night](screenshot.png)
+
+## Run it
+
+It is one HTML file with no build step. It loads its sample clip with `fetch`, so serve the folder instead of opening the file directly:
+
+```sh
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>. It needs a browser with WebGL 2.
+
+Use **Open video** to load your own clip. It is processed in your browser and is not uploaded.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| W / S | Move forward and back along the plane's normal |
+| A / D | Move sideways within the plane |
+| Q / E | Turn (hold Shift to roll) |
+| Arrow keys | Tilt and turn |
+| Z / X | Smaller / larger plane, keeping its aspect ratio |
+| C / V | Taller / wider plane (hold Shift to reverse) |
+| Space | Play or pause |
+| , / . | Step back / forward |
+| 1 to 5 | Playback, Columns, Rows, Diagonal, Corner |
+| Drag the slice | Tilt the plane |
+| Scroll on the slice | Move along the normal |
+| Double-click the slice | Reset the plane's size and position |
+
+## How it works
+
+- Frames are drawn to a canvas and uploaded as layers of one WebGL 3D texture.
+- The slice view maps each pixel to a point on the plane, `p = u·x + v·y + n·s`, and samples the texture there.
+- The block view casts one ray per pixel against the box, cut by the plane.
+- The orientation is a quaternion, and the plane turns around the point where you are standing.
+
+Frame count and resolution are limited to fit in graphics memory. Load a shorter range for smoother motion.
+
+## Files
+
+- `index.html`: the whole app
+- `f1.jpg` to `f8.jpg`: 480 frames of the sample clip, for a fast first view
+- `sunset.mp4`: the full sample clip, fetched when you load another range

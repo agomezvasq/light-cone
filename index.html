@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Slice player</title>
+<meta name="claude:search" content="A video player that treats a clip as a solid block of width, height and time, and plays it by pushing a flat plane through the block in any direction. It opens on a sunset timelapse, and takes any video file. You tilt the plane by dragging or fly through with WASD and QE, and scrub or play along its normal. Shows the current slice beside a 3D cutaway of the block. Also known as slit-scan, space-time volume or video cube viewer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#161617);--stage:light-dark(#dddcd6,#262628);--ink:light-dark(#151515,#f1f0ec);--mute:light-dark(#5c5b57,#a9a8a3);--line:light-dark(#c9c8c2,#3d3d40);--hot:light-dark(#d60a63,#ff5c9d);--onhot:light-dark(#fff,#1b0610);--well:#0e0e0f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 "Schibsted Grotesk",system-ui,sans-serif;display:flex;flex-direction:column;overflow-x:clip}
+button,select,input{font:inherit;color:inherit}
+button,select,input[type=number]{height:44px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:0 12px}
+input[type=number],select{font-size:16px}
+button{cursor:pointer;font-weight:500;white-space:nowrap}
+button:hover,select:hover{border-color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+.hot,.hot:hover{background:var(--hot);border-color:var(--hot);color:var(--onhot)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:var(--hot);cursor:pointer}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+claude-header,.head{flex:none}
+.head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 16px}
+.head h1{font-size:21px;line-height:1.1;margin:0;font-weight:700}
+.head p{margin:0;color:var(--mute);flex:1 1 160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:600px){.head{justify-content:space-between}.head p{order:3;flex-basis:100%}}
+#bar{height:4px;background:var(--line);flex:none}
+#bar i{display:block;height:100%;width:0;background:var(--hot)}
+#msg{margin:0;padding:10px 16px;background:var(--hot);color:var(--onhot);font-weight:500}
+</style>
+<claude-header><div class="head">
+  <h1>Slice player</h1>
+  <p id="name" aria-live="polite">Loading Sunset timelapse</p>
+  <button id="open" class="hot">Open video</button>
+  <input id="file" type="file" accept="video/*" hidden>
+</div></claude-header>
+<div id="bar" hidden><i></i></div>
+<p id="msg" role="alert" hidden></p>
+
+<style>
+main{flex:1;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(340px,1fr);min-height:0}
+main section{display:flex;flex-direction:column;min-height:0}
+.view{position:relative;flex:1;min-height:220px}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;user-select:none;-webkit-user-select:none}
+#slice{background:var(--well);color:#fff;caret-color:var(--hot);cursor:grab}
+#block{background:var(--stage);color:var(--ink);caret-color:var(--hot);cursor:grab}
+.read{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;margin-top:8px;min-height:40px;align-content:start;font-size:14px;color:var(--mute);font-variant-numeric:tabular-nums}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.transport{padding:6px 16px 12px;border-top:1px solid var(--line)}
+.transport button,.transport select{padding:0 10px}
+#play{min-width:76px}
+@media(max-width:860px){html,body{height:auto}main{display:block}.view{flex:none;height:min(62vw,52vh);min-height:230px}#blockv{height:min(74vw,48vh)}}
+</style>
+<main>
+<section aria-label="Current slice">
+  <div class="view" id="slicev">
+    <canvas id="slice" aria-label="The slice of the video that the plane is cutting. Drag to tilt, scroll to travel, or fly with W A S D and Q E. Z X C V change the plane's size."></canvas>
+  </div>
+  <div class="transport">
+    <input id="scrub" type="range" min="0" max="1" step="0.0005" value="0" aria-label="Position along the plane's direction">
+    <div class="row">
+      <button id="play" class="hot">Play</button>
+      <button id="prev" aria-label="Step back">Step −</button>
+      <button id="next" aria-label="Step forward">Step +</button>
+      <button id="rev" aria-pressed="false">Backwards</button>
+      <select id="speed" aria-label="Speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option value="4" selected>4×</option><option value="8">8×</option></select>
+      <select id="loop" aria-label="At the end"><option value="loop">Loop</option><option value="bounce">Bounce</option><option value="once">Once</option></select>
+      <button id="full">Full screen</button>
+    </div>
+    <div class="read"><span id="axes"></span><output id="where"></output></div>
+  </div>
+</section>
+
+<style>
+.panel{padding:12px 16px 16px;border-top:1px solid var(--line);display:grid;gap:10px}
+.sl{display:grid;grid-template-columns:92px minmax(0,1fr) 56px;gap:0 10px;align-items:center}
+.sl input{height:34px}
+.sl output{text-align:right;font-variant-numeric:tabular-nums}
+.clip{display:flex;flex-wrap:wrap;gap:8px;align-items:end;border-top:1px solid var(--line);padding-top:10px}
+.clip label{display:grid;gap:2px;font-size:13px;color:var(--mute)}
+.clip input{width:76px;padding:0 8px;color:var(--ink)}.clip select{color:var(--ink)}
+details{border-top:1px solid var(--line)}summary{min-height:44px;line-height:44px;cursor:pointer;font-weight:500}dl{display:grid;grid-template-columns:64px minmax(0,1fr);gap:6px 12px;margin:0 0 8px}dt{font-weight:700}dd{margin:0;color:var(--mute)}
+.chk{display:flex;align-items:center;gap:8px;min-height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--hot);margin:0}
+@media(min-width:861px){main section+style+section{border-left:1px solid var(--line)}.panel{overflow-y:auto;max-height:58%;flex:none}}
+@media(pointer:coarse){.sl input{height:44px}}
+</style>
+<section aria-label="Plane and block">
+  <div class="view" id="blockv">
+    <canvas id="block" aria-label="The video as a solid block, cut open at the plane. Drag a handle to tilt the plane, drag the cut face to push it, drag elsewhere to look around."></canvas>
+  </div>
+  <div class="panel">
+    <div class="row" id="presets" role="group" aria-label="Plane direction"></div>
+    <div class="sl" id="sliders"></div>
+    <div class="row">
+      <button id="level">Level the slice</button>
+      <label class="chk"><input id="blend" type="checkbox" checked>Blend between frames</label>
+      <button id="png" hidden>Save frame</button>
+      <button id="rec" hidden>Record one pass</button>
+    </div>
+    <div class="clip" id="clip">
+      <label>Start (s)<input id="cstart" type="number" min="0" step="0.5" value="0"></label>
+      <label>Length (s)<input id="clen" type="number" min="0.2" step="0.5" value="131.9"></label>
+      <label>Detail<select id="detail"><option value="0">Light</option><option value="1">Standard</option><option value="2">Fine</option></select></label>
+      <button id="rebuild">Load</button>
+      <button id="whole">Whole clip</button>
+    </div>
+    <details>
+      <summary>Keys and mouse</summary>
+      <dl>
+        <dt>W S</dt><dd>Forward and back</dd><dt>A D</dt><dd>Sideways</dd><dt>Q E</dt><dd>Turn; hold Shift to roll</dd><dt>Arrows</dt><dd>Tilt and turn</dd>
+        <dt>Z X</dt><dd>Smaller and larger plane</dd><dt>C V</dt><dd>Taller and wider; hold Shift to reverse</dd><dt>Space</dt><dd>Play or pause</dd>
+        <dt>Slice</dt><dd>Drag to tilt, scroll to travel, double-click to reset size and position</dd><dt>Block</dt><dd>Drag a pink handle to tilt, the cut face to push, anywhere else to look around</dd>
+      </dl>
+    </details>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const $=i=>document.getElementById(i),D=Math.PI/180;
+const slice=$('slice'),block=$('block'),sx=slice.getContext('2d',{alpha:false}),bx=block.getContext('2d');
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches,coarse=matchMedia('(pointer:coarse)').matches;
+
+/* ---------- vectors and quaternions; axes are x right, y down, z = time ---------- */
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],add=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l)};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const axq=(a,t)=>{const s=Math.sin(t/2);return[a[0]*s,a[1]*s,a[2]*s,Math.cos(t/2)]};
+const mul=(a,b)=>[a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
+const rot=(q,v)=>{const t=cross(q,v).map(c=>c*2);return add(add(v,t,q[3]),cross(q,t))};
+const slerp=(a,b,k)=>{let d=a.reduce((s,v,i)=>s+v*b[i],0);if(d<0){b=b.map(v=>-v);d=-d}
+  if(d>.9995)return norm(a.map((v,i)=>v+(b[i]-v)*k));const t=Math.acos(d),s=Math.sin(t);return a.map((v,i)=>(v*Math.sin((1-k)*t)+b[i]*Math.sin(k*t))/s)};
+const fromE=e=>mul(mul(axq([0,1,0],e.yaw*D),axq([1,0,0],e.tilt*D)),axq([0,0,1],e.roll*D));
+
+/* ---------- state ---------- */
+const st={q:[0,0,0,1],e:{yaw:0,tilt:0,roll:0},s:0,depth:1.6,dir:1,playing:false,speed:4,loop:'loop',win:null,at:null,az:.5,el:.4,cam:.86};
+const vol={w:16,h:9,n:1,dur:131.9};
+let half=[.5,.28,.6],B,pivot=null,anim=null,dirty=true,recorder=null;
+const basis=()=>{B={u:rot(st.q,[1,0,0]),v:rot(st.q,[0,1,0]),n:rot(st.q,[0,0,1])}};
+const reach=a=>Math.abs(a[0])*half[0]+Math.abs(a[1])*half[1]+Math.abs(a[2])*half[2];
+/* st.win is the plane's own [width, height] in block units; null means wide enough for the whole slice */
+const extent=()=>st.win||[2*reach(B.u),2*reach(B.v)];
+/* first and last positions along the normal where the plane still touches the block */
+function lims(){const R=reach(B.n);if(!st.win)return[-R,R];let lo=1e9,hi=-1e9;const a=st.at||[0,0];
+  for(let i=-3;i<4;i++)for(let j=-3;j<4;j++){const o=add(B.u.map(c=>c*(a[0]+i/6*st.win[0])),B.v,a[1]+j/6*st.win[1]);let t0=-1e9,t1=1e9;
+    for(let k=0;k<3;k++){if(Math.abs(B.n[k])<1e-6){if(Math.abs(o[k])>half[k]+1e-9)t0=1e9;continue}const p=(-half[k]-o[k])/B.n[k],q=(half[k]-o[k])/B.n[k];t0=Math.max(t0,Math.min(p,q));t1=Math.min(t1,Math.max(p,q))}
+    if(t0<t1){lo=Math.min(lo,t0);hi=Math.max(hi,t1)}}
+  return hi-lo>1e-3?[lo,hi]:[-R,R]}
+const frac=()=>{const[a,b]=lims();return clamp((st.s-a)/(b-a),0,1)};
+const setFrac=f=>{const[a,b]=lims();st.s=a+clamp(f,0,1)*(b-a);pivot=null;dirty=true};
+const sizeBox=()=>{const m=Math.max(vol.w,vol.h);half=[vol.w/m/2,vol.h/m/2,st.depth/2]};
+const readE=()=>{const{u,v,n}=B,e=st.e;e.tilt=Math.asin(clamp(-n[1],-1,1))/D;
+  if(Math.hypot(n[0],n[2])<1e-3){e.roll=0;e.yaw=Math.atan2(-u[2],u[0])/D}else{e.yaw=Math.atan2(n[0],n[2])/D;e.roll=Math.atan2(u[1],v[1])/D}};
+
+/* where the plane cuts the box: an ordered polygon */
+const C=[...Array(8)].map((_,i)=>[i&1?1:-1,i&2?1:-1,i&4?1:-1]),E=[];
+for(let i=0;i<8;i++)for(const b of[1,2,4])if(!(i&b))E.push([i,i|b]);
+const corner=i=>C[i].map((c,k)=>c*half[k]);
+function polygon(){const p=[];
+  for(const[i,j]of E){const a=corner(i),b=corner(j),da=dot(B.n,a)-st.s,db=dot(B.n,b)-st.s;
+    if(Math.abs(da-db)>1e-9&&da*db<=1e-12)p.push(add(a,add(b,a,-1),clamp(da/(da-db),0,1)));
+    else if(Math.abs(da)<1e-6&&Math.abs(db)<1e-6)p.push(a,b)}
+  if(!p.length)return p;
+  const c=mean(p);return p.sort((a,b)=>Math.atan2(dot(add(a,c,-1),B.v),dot(add(a,c,-1),B.u))-Math.atan2(dot(add(b,c,-1),B.v),dot(add(b,c,-1),B.u)))}
+const mean=p=>p.reduce((s,v)=>add(s,v),[0,0,0]).map(v=>v/p.length);
+const centre=()=>{const p=polygon();return p.length>2?mean(p):B.n.map(c=>c*st.s)};
+
+/* turn the plane about the middle of the slice you are looking at */
+/* st.at is where you stand within the plane once you step sideways (A, D); null keeps the slice centred */
+const here=()=>st.at?add(add(B.n.map(c=>c*st.s),B.u,st.at[0]),B.v,st.at[1]):centre();
+function stand(p){p=p.map((c,i)=>clamp(c,-half[i],half[i]));st.s=dot(B.n,p);st.at=[dot(B.u,p),dot(B.v,p)];pivot=null;dirty=true}
+function turn(q,keepE){pivot??=here();const l=Math.hypot(...q);st.q=q.map(v=>v/l);basis();if(st.at)st.at=[dot(B.u,pivot),dot(B.v,pivot)];
+  const r=reach(B.n);st.s=clamp(dot(B.n,pivot),-r,r);if(!keepE)readE();dirty=true}
+const spin=(axis,a)=>turn(mul(axq(axis,a),st.q));
+function goTo(e){anim=null;if(!st.win)st.at=null;const a=st.q,b=fromE(e);if(still){turn(b,true);Object.assign(st.e,e);return}
+  const t0=performance.now();pivot=here();anim=t=>{const k=clamp((t-t0)/550,0,1),z=k*k*(3-2*k);turn(slerp(a,b,z));if(k===1){Object.assign(st.e,e);anim=null}}}
+
+/* ---------- GL: one offscreen context holds the volume and paints both views ---------- */
+const glc=document.createElement('canvas'),gl=glc.getContext('webgl2',{alpha:true,antialias:false});
+const say=t=>{$('msg').textContent=t||'';$('msg').hidden=!t};
+const head=`#version 300 es
+precision highp float;precision highp sampler3D;
+uniform sampler3D vol;uniform vec3 hf,n;uniform float s,frames,blend;uniform vec2 res;out vec4 o;
+vec4 look(vec3 p){vec3 c=p/(2.*hf)+.5;if(blend<.5)c.z=(floor(min(c.z,.99999)*frames)+.5)/frames;return texture(vol,c);}
+vec2 px(){return vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);}
+`;
+const FS={slice:head+`uniform vec3 u,v;uniform float sc;uniform vec2 pan,win;
+void main(){vec2 q=(px()-.5*res-pan)/sc;if(abs(q.x+pan.x/sc)>win.x||abs(q.y+pan.y/sc)>win.y){o=vec4(.055,.055,.059,1.);return;}vec3 p=u*q.x+v*q.y+n*s;vec3 d=abs(p)-hf;
+ vec3 bg=win.x<50.?vec3(.17,.17,.18):vec3(.055,.055,.059);if(max(d.x,max(d.y,d.z))>1e-4){o=vec4(bg,1.);return;}
+ vec4 c=look(p);o=vec4(mix(vec3(.13),c.rgb,c.a),1.);}`,
+block:head+`uniform vec3 eye,R,Dn,F,u,v;uniform float tf;uniform vec2 win,at;
+void main(){vec2 q=(px()-.5*res)/(.5*res.y)*tf;vec3 d=F+R*q.x+Dn*q.y;
+ vec3 iv=1./(d+vec3(1e-9)),a=(-hf-eye)*iv,b=(hf-eye)*iv,lo=min(a,b),hi=max(a,b);
+ float t0=max(lo.x,max(lo.y,lo.z)),t1=min(hi.x,min(hi.y,hi.z));
+ float h=dot(n,eye)-s,k=dot(n,d)*sign(h);if(k>=0.){o=vec4(0.);return;}
+ float tp=abs(h)/-k,t=max(t0,tp);if(t>=t1){o=vec4(0.);return;}
+ vec4 c=look(clamp(eye+d*t,-hf,hf));float sh=tp>=t0?1.:(t0==lo.y?.86:t0==lo.x?.55:.7);
+ if(tp>=t0){vec3 w=eye+d*t;if(abs(dot(w,u)-at.x)>win.x||abs(dot(w,v)-at.y)>win.y)sh=.3;}
+ o=vec4(mix(vec3(.3),c.rgb,c.a)*sh,1.);}`};
+const prog={};let tex=null;
+function initGL(){
+  if(!gl){say('This browser has WebGL 2 turned off, and the player needs it to hold the video block.');return false}
+  const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s};
+  for(const k in FS){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,`#version 300 es
+void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}`));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,FS[k]));gl.linkProgram(p);
+    const loc={};for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i--;){const n=gl.getActiveUniform(p,i).name;loc[n]=gl.getUniformLocation(p,n)}prog[k]={p,loc}}
+  gl.bindVertexArray(gl.createVertexArray());
+  glc.addEventListener('webglcontextlost',()=>say('The graphics card dropped the video block. Reload the page, then try Light detail.'));
+  return true}
+function alloc(w,h,n){
+  if(tex)gl.deleteTexture(tex);while(gl.getError());
+  tex=gl.createTexture();gl.bindTexture(gl.TEXTURE_3D,tex);gl.texStorage3D(gl.TEXTURE_3D,1,gl.RGBA8,w,h,n);
+  for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_R,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_3D,k,v);
+  return gl.getError()===0}
+const put=(i,src)=>{gl.bindTexture(gl.TEXTURE_3D,tex);gl.texSubImage3D(gl.TEXTURE_3D,0,0,0,i,vol.w,vol.h,1,gl.RGBA,gl.UNSIGNED_BYTE,src);dirty=true};
+function paint(k,W,H,un,to){
+  if(glc.width<W||glc.height<H){glc.width=Math.max(W,glc.width);glc.height=Math.max(H,glc.height)}
+  const{p,loc}=prog[k];gl.viewport(0,0,W,H);gl.useProgram(p);
+  un={hf:half,n:B.n,s:st.s,frames:vol.n,blend:$('blend').checked?1:0,res:[W,H],...un};
+  for(const i in un)if(loc[i]){const v=un[i];Array.isArray(v)?gl['uniform'+v.length+'fv'](loc[i],v):gl.uniform1f(loc[i],v)}
+  gl.drawArrays(gl.TRIANGLES,0,3);to.drawImage(glc,0,glc.height-H,W,H,0,0,W,H)}
+
+/* ---------- drawing ---------- */
+const dpr=()=>Math.min(devicePixelRatio||1,2);
+const fit=c=>{const r=dpr(),w=Math.max(2,Math.round(c.clientWidth*r)),h=Math.max(2,Math.round(c.clientHeight*r));if(!(recorder&&c===slice)&&(c.width!==w||c.height!==h)){c.width=w;c.height=h}return[c.width,c.height]};
+function camera(W,H){const F=0.27,tf=Math.tan(F),t2=tf*Math.min(1,W/H),dist=Math.hypot(...half)/Math.sin(Math.atan(t2))*1.02*st.cam;
+  const eye=[Math.sin(st.az)*Math.cos(st.el),-Math.sin(st.el),-Math.cos(st.az)*Math.cos(st.el)].map(v=>v*dist);
+  const f=norm(eye.map(v=>-v)),R=norm(cross([0,1,0],f)),Dn=cross(f,R);
+  const P=p=>{const r=add(p,eye,-1),z=dot(r,f)*tf;return[W/2+dot(r,R)/z*H/2,H/2+dot(r,Dn)/z*H/2]};
+  return{eye,f,R,Dn,tf,P,W,H,dist}}
+let cam,view=1,ends=[];
+/* what is left of the block after the near side is cut away: does a ray from p to q cross it? */
+function cast(p,d,t0,t1){for(let i=0;i<3;i++){if(Math.abs(d[i])<1e-9){if(Math.abs(p[i])>half[i])return null;continue}
+    const a=(-half[i]-p[i])/d[i],b=(half[i]-p[i])/d[i];t0=Math.max(t0,Math.min(a,b));t1=Math.min(t1,Math.max(a,b))}
+  const side=Math.sign(dot(B.n,cam.eye)-st.s)||1,h=side*(dot(B.n,p)-st.s),k=side*dot(B.n,d);let cut=false;
+  if(Math.abs(k)<1e-9){if(h>1e-6)return null}else{const t=-h/k;if(k<0){if(t>t0){t0=t;cut=true}}else t1=Math.min(t1,t)}
+  return t1-t0>2e-3?{t:t0,cut}:null}
+function draw(){
+  const hot=getComputedStyle(block).caretColor,ink=getComputedStyle(block).color,r=dpr();
+  let[W,H]=fit(slice);
+  const ex=extent(),at=st.at||[0,0],win=st.win?st.win.map(v=>v/2):[99,99],sc=view=Math.min(W/ex[0],H/ex[1])*.97;
+  paint('slice',W,H,{u:B.u,v:B.v,sc,win,pan:at.map(v=>-v*sc)},sx);
+  [W,H]=fit(block);cam=camera(W,H);bx.clearRect(0,0,W,H);
+  paint('block',W,H,{u:B.u,v:B.v,win,at,eye:cam.eye,R:cam.R,Dn:cam.Dn,F:cam.f,tf:cam.tf},bx);
+  const line=(p,q,w,c,a)=>{bx.globalAlpha=a;bx.strokeStyle=c;bx.lineWidth=w*r;bx.beginPath();bx.moveTo(...p);bx.lineTo(...q);bx.stroke();bx.globalAlpha=1};
+  bx.lineCap=bx.lineJoin='round';
+  const side=Math.sign(dot(B.n,cam.eye)-st.s)||1;
+  for(const[i,j]of E){const a=corner(i),b=corner(j),N=24;for(let k=0;k<N;k++){const p=add(a,add(b,a,-1),k/N),q=add(a,add(b,a,-1),(k+1)/N),m=add(p,q).map(v=>v/2);
+    if(cast(m,add(cam.eye,m,-1),1e-3,1))continue;const gone=side*(dot(B.n,m)-st.s)>0;line(cam.P(p),cam.P(q),gone?1:1.5,ink,gone?.38:.8)}}
+  const poly=polygon(),ring=(p,w)=>{bx.strokeStyle=hot;bx.lineWidth=w*r;bx.beginPath();p.forEach((p,i)=>bx[i?'lineTo':'moveTo'](...cam.P(p)));bx.closePath();bx.stroke()};
+  if(poly.length>2){ring(poly,st.win?1:2.5)}
+  if(st.win)ring([[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>add(add(B.n.map(c=>c*st.s),B.u,at[0]+i*win[0]),B.v,at[1]+j*win[1])),3);
+  /* axis names sit just outside the front edges */
+  bx.font=`500 ${13*r}px "Schibsted Grotesk",system-ui,sans-serif`;bx.fillStyle=ink;bx.textBaseline='middle';bx.textAlign='center';
+  const g=.075,[X,Y,Z]=half,sd=cam.eye[0]<0?1:-1,fr=cam.eye[2]<0?-1:1;
+  const put3=(t,p)=>{const[x,y]=cam.P(p),m=bx.measureText(t).width/2+4*r;bx.fillText(t,clamp(x,m,W-m),clamp(y,10*r,H-10*r))};
+  put3('width',[0,Y+g,fr*(Z+g*.4)]);put3('height',[sd*(X+g*1.3),0,fr*Z]);put3('time 0 s',[-sd*(X+g),Y+g,-Z]);put3(tidy(vol.dur)+' s',[-sd*(X+g),Y+g,Z]);
+  /* the normal: arrowhead in the direction of travel, a knob behind */
+  const c=st.at?here():poly.length>2?mean(poly):B.n.map(v=>v*st.s),L=.34;
+  ends=[1,-1].map(k=>({k,p:cam.P(add(c,B.n,k*L)),front:k*dot(B.n,cam.f)<0}));
+  const tip=ends[st.dir>0?0:1],tail=ends[st.dir>0?1:0],o=cam.P(c);
+  for(const e of[tip,tail]){line(o,e.p,5,'#fff',.85);line(o,e.p,2.5,hot,1)}
+  const an=Math.atan2(tip.p[1]-tail.p[1],tip.p[0]-tail.p[0]),z=11*r;
+  bx.fillStyle=hot;bx.strokeStyle='#fff';bx.lineWidth=2*r;
+  bx.beginPath();for(const[a,l]of[[0,1.25],[2.45,1.1],[-2.45,1.1]])bx.lineTo(tip.p[0]+Math.cos(an+a)*z*l,tip.p[1]+Math.sin(an+a)*z*l);bx.closePath();bx.stroke();bx.fill();
+  bx.beginPath();bx.arc(...tail.p,8*r,0,7);bx.stroke();bx.fill();
+  labels(poly)}
+const tidy=v=>(Math.round(v*10)/10).toString(),names=['width','height','time'];
+const mix=a=>a.map((v,i)=>[v*v,i,v]).filter(v=>v[0]>.02).sort((p,q)=>q[0]-p[0]).map(([k,i,v])=>k>.98?names[i]+(v<0?' (reversed)':''):Math.round(k*100)+'% '+names[i]).join(' + ');
+const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
+function labels(poly){
+  set($('axes'),`Across: ${mix(B.u)}\u2003Down: ${mix(B.v)}`);
+  if(st.win)for(const[ax,i,k]of[[B.u,0,1],[B.u,0,-1],[B.v,1,1],[B.v,1,-1]]){const f=p=>k*(dot(ax,p)-st.at[i])-st.win[i]/2,out=[];
+    poly.forEach((p,j)=>{const q=poly[(j+1)%poly.length],a=f(p),b=f(q);if(a<=0)out.push(p);if(a*b<0)out.push(add(p,add(q,p,-1),a/(a-b)))});poly=out}
+  const t=poly.map(p=>(p[2]/half[2]+1)/2*vol.dur),a=Math.min(...t),b=Math.max(...t);
+  set($('where'),!t.length?'Outside the block':b-a<.05?`At ${a.toFixed(1)} s`:`Slice spans ${a.toFixed(1)} to ${b.toFixed(1)} s`);
+  if(document.activeElement!==$('scrub')||!scrubbing)$('scrub').value=frac();
+  for(const s of SL){const v=s.get();if(+$(s.id).value!==v)$(s.id).value=v;set($(s.id+'o'),s.show(v))}
+  for(const b of $('presets').children){const p=PRE[b.dataset.i],d=Math.abs(st.q.reduce((s,v,i)=>s+v*p.q[i],0));b.setAttribute('aria-pressed',d>.99999)}
+  set($('play'),st.playing?'Pause':'Play');$('rev').setAttribute('aria-pressed',st.dir<0)}
+
+/* ---------- controls ---------- */
+const PRE=[['Playback',0,0,0],['Columns',-90,0,0],['Rows',0,90,0],['Diagonal',-45,0,0],['Corner',-40,32,0]].map(([name,yaw,tilt,roll])=>({name,e:{yaw,tilt,roll},q:fromE({yaw,tilt,roll})}));
+$('presets').innerHTML=PRE.map((p,i)=>`<button data-i="${i}">${p.name}</button>`).join('');
+$('presets').onclick=e=>{const b=e.target.closest('button');if(b)goTo(PRE[b.dataset.i].e)};
+const deg=v=>Math.round(v)+'°',ang=(id,name,k,lim)=>({id,name,min:-lim,max:lim,step:1,get:()=>st.e[k],show:deg,put:v=>{anim=null;st.e[k]=v;turn(fromE(st.e),true)}});
+const side=(id,name,i)=>({id,name,min:.03,max:3,step:.01,get:()=>extent()[i],show:v=>st.win?Math.round(v/half[0]*50)+'%':'Full',put:v=>{sheet();st.win=st.win.map((w,k)=>k===i?v:w);dirty=true}});
+const SL=[side('swide','Plane width',0),side('stall','Plane height',1),ang('syaw','Turn','yaw',180),ang('stilt','Tilt','tilt',90),ang('sroll','Roll','roll',180),
+  {id:'sdepth',name:'Time depth',min:.2,max:4,step:.05,get:()=>st.depth,show:v=>v.toFixed(2)+'×',put:v=>{const f=frac();st.depth=v;sizeBox();setFrac(f)}}];
+$('sliders').innerHTML=SL.map(s=>`<label for="${s.id}">${s.name}</label><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.id==='sdepth'?s.step:'any'}"><output id="${s.id}o" for="${s.id}"></output>`).join('');
+for(const s of SL)$(s.id).oninput=e=>s.put(+e.target.value);
+let scrubbing=false;
+$('scrub').onpointerdown=()=>{scrubbing=true;anim=null};addEventListener('pointerup',()=>scrubbing=false);
+$('scrub').oninput=e=>setFrac(+e.target.value);
+const toggle=()=>{st.playing=!st.playing;const f=frac();if(st.playing&&(st.dir>0?f>.9995:f<.0005))setFrac(st.dir>0?0:1);dirty=true};
+const step=k=>{st.playing=false;st.s=clamp(st.s+k*2*half[2]/vol.n,...lims());pivot=null;dirty=true};
+$('play').onclick=toggle;$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
+$('rev').onclick=()=>{st.dir*=-1;dirty=true};
+$('speed').onchange=e=>st.speed=+e.target.value;$('loop').onchange=e=>st.loop=e.target.value;
+$('blend').onchange=()=>dirty=true;$('level').onclick=()=>goTo({...st.e,roll:0});
+if(!document.fullscreenEnabled)$('full').hidden=true;
+$('full').onclick=()=>$('slicev').requestFullscreen().catch(()=>say('Full screen is blocked here. Open the page in its own tab to use it.'));
+/* flying: held keys, eased so that starts and stops are soft */
+const FLY=[...'WASDQEZXCV'].map(k=>'Key'+k),keys=new Set(),vel=[0,0,0,0,0,0];let shift=false;
+/* give the plane edges of its own, centred on you, or on the slice if the middle has left the block */
+function sheet(){if(st.win)return;st.win=extent();if(!st.at){const c=B.n.map(v=>v*st.s),p=c.every((v,i)=>Math.abs(v)<=half[i])?c:centre();st.at=[dot(B.u,p),dot(B.v,p)]}}
+/* both sides stop together so that Z and X never bend the proportions */
+function grow(x,y){sheet();const k=[x,y].map(Math.exp),n=st.win.map((v,i)=>v*k[i]);if(n.every((v,i)=>k[i]===1||(v>=.03||k[i]>1)&&(v<=5||k[i]<1))){st.win=n;dirty=true}}
+addEventListener('keyup',e=>{keys.delete(e.code);shift=e.shiftKey});addEventListener('blur',()=>keys.clear());
+addEventListener('keydown',e=>{shift=e.shiftKey},true);
+for(const i of['speed','loop','detail'])$(i).addEventListener('change',e=>e.target.blur());
+function fly(dt){const h=k=>keys.has('Key'+k)?1:0,t=h('E')-h('Q'),want=[h('W')-h('S'),h('D')-h('A'),shift?0:t,shift?t:0,h('X')-h('Z')+h('V')*(shift?-1:1),h('X')-h('Z')+h('C')*(shift?-1:1)];
+  if(want[0]&&!recorder)st.playing=false;const ease=still?1:1-Math.exp(-dt*12);
+  want.forEach((w,i)=>{vel[i]+=(w-vel[i])*ease;if(!w&&Math.abs(vel[i])<.004)vel[i]=0});const[f,x,y,z,gx,gy]=vel;if(gx||gy)grow(gx*dt*1.2,gy*dt*1.2);
+  if(y||z){if(y)spin(B.v,y*dt*1.1);if(z)spin(B.n,z*dt*1.1)}
+  if(want[1]&&!st.at)st.at=[0,0];
+  if(f||x){if(st.at)stand(add(add(here(),B.n,f*dt*.5),B.u,x*dt*.5));else{const r=reach(B.n);st.s=clamp(st.s+f*dt*.5,-r,r);pivot=null;dirty=true}}}
+addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input[type=number],select'))return;const k=e.key,a=3*D;
+  if(FLY.includes(e.code)){keys.add(e.code);anim=null;e.preventDefault();return}
+  if(e.target.matches('input'))return;
+  if(k===' '){if(e.target.matches('button'))return;toggle()}else if(k===','||k==='.')step(k==='.'?1:-1);
+  else if(k==='ArrowLeft'||k==='ArrowRight')spin(B.v,k==='ArrowRight'?a:-a);else if(k==='ArrowUp'||k==='ArrowDown')spin(B.u,k==='ArrowDown'?a:-a);
+  else if(k>='1'&&k<=String(PRE.length))goTo(PRE[k-1].e);else return;
+  e.preventDefault()});
+
+/* dragging */
+function drag(el,start){el.addEventListener('pointerdown',e=>{if(e.button)return;const move=start(e);if(!move)return;anim=null;el.setPointerCapture(e.pointerId);el.style.cursor='grabbing';
+    let x=e.clientX,y=e.clientY;const id=e.pointerId;
+    const m=e=>{if(e.pointerId!==id)return;move(e.clientX-x,e.clientY-y);x=e.clientX;y=e.clientY;dirty=true},
+    up=e=>{if(e.pointerId!==id)return;el.style.cursor='';for(const t of['pointerup','pointercancel'])el.removeEventListener(t,up);el.removeEventListener('pointermove',m)};
+    el.addEventListener('pointermove',m);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)})}
+drag(slice,e=>e.shiftKey?(dx,dy)=>{const k=dpr()/view,a=st.at||[0,0];stand(add(add(B.n.map(c=>c*st.s),B.u,a[0]-dx*k),B.v,a[1]-dy*k))}:(dx,dy)=>{const k=2.4/Math.min(slice.clientWidth,slice.clientHeight);
+  const a=B.v,b=B.u;spin(a,dx*k);spin(b,-dy*k)});
+slice.addEventListener('dblclick',()=>{st.win=st.at=null;dirty=true});
+slice.addEventListener('wheel',e=>{e.preventDefault();anim=null;const d=e.deltaY*(e.deltaMode?16:1);
+  if(e.ctrlKey||e.metaKey)grow(d*.004,d*.004);else{st.s=clamp(st.s+d*.0006,...lims());pivot=null}dirty=true},{passive:false});
+const at=e=>{const b=block.getBoundingClientRect(),r=dpr();return[(e.clientX-b.left)*r,(e.clientY-b.top)*r]};
+function hit(e){if(!cam)return'look';const[x,y]=at(e),rad=(e.pointerType==='touch'?30:18)*dpr();
+  const n=ends.map(k=>({...k,d:Math.hypot(k.p[0]-x,k.p[1]-y)})).sort((a,b)=>a.d-b.d)[0];if(n&&n.d<rad)return n;
+  const qx=(x-cam.W/2)/(cam.H/2)*cam.tf,qy=(y-cam.H/2)/(cam.H/2)*cam.tf,h=cast(cam.eye,add(add(cam.f,cam.R,qx),cam.Dn,qy),0,1e9);return h?.cut?'push':'look'}
+block.addEventListener('pointermove',e=>{if(!e.buttons)block.style.cursor=({push:'move',look:'grab'})[hit(e)]||'pointer'});
+drag(block,e=>{const w=hit(e),r=dpr();
+  if(w==='look')return(dx,dy)=>{st.az-=dx*.008;st.el=clamp(st.el+dy*.008,-1.5,1.5)};
+  if(w==='push')return(dx,dy)=>{const c=here(),a=cam.P(c),b=cam.P(add(c,B.n,.1));let v=[b[0]-a[0],b[1]-a[1]],l=Math.hypot(...v),m=12*r;if(l<m)v=l<1?[0,-m]:v.map(k=>k*m/l),l=m;
+    st.s=clamp(st.s+(dx*r*v[0]+dy*r*v[1])/(l*l)*.1,...lims());pivot=null};
+  const f=w.front?1:-1,arm=.34*cam.H/2/(cam.dist*cam.tf);
+  return(dx,dy)=>{spin(cam.Dn,-f*dx*r/arm);spin(cam.R,f*dy*r/arm)}});
+block.addEventListener('wheel',e=>{e.preventDefault();st.cam=clamp(st.cam*Math.exp(e.deltaY*.0012),.35,2.5);dirty=true},{passive:false});
+
+/* ---------- the clip that ships with the page: 480 frames in 8 picture sheets, and the full video for other ranges ---------- */
+const buf=document.createElement('canvas'),bc=buf.getContext('2d');
+const HOME={file:'sunset.mp4',name:'Sunset timelapse',dur:131.9,n:480,w:448,h:252,cols:6,per:60,sheets:8};
+let job=0,vid=null,url=null;
+const progress=(k,t)=>{$('bar').hidden=k>=1;$('bar').firstElementChild.style.width=k*100+'%';if(t)$('name').textContent=t};
+const frame=()=>new Promise(r=>{const id=setTimeout(r,60);requestAnimationFrame(()=>{clearTimeout(id);r()})});
+function shape(w,h,n,dur){if(!alloc(w,h,n))return false;Object.assign(vol,{w,h,n,dur});buf.width=w;buf.height=h;const f=B?frac():0;sizeBox();if(B)setFrac(f);dirty=true;return true}
+const held=(d,n,w,h)=>`${label}: ${tidy(d)} s held as ${n} frames of ${w} × ${h}`;
+async function sample(){const j=++job,k=coarse?2:1,n=HOME.n/k,w=Math.round(HOME.w/(k>1?1.75:1)),h=Math.round(w*HOME.h/HOME.w);label=HOME.name;
+  if(!shape(w,h,n,HOME.dur))return say('There is not enough graphics memory for this clip.');
+  try{const pics=[...Array(HOME.sheets)].map(async(_,i)=>{const r=await fetch(`f${i+1}.jpg`);if(!r.ok)throw Error(r.status);return createImageBitmap(await r.blob())});pics.forEach(p=>p.catch(()=>{}));
+    for(let i=0;i<n;){const t=performance.now();while(i<n&&performance.now()-t<14){const f=i*k,p=await pics[f/HOME.per|0];if(j!==job)return;const c=f%HOME.per;
+        bc.drawImage(p,c%HOME.cols*HOME.w,(c/HOME.cols|0)*HOME.h,HOME.w,HOME.h,0,0,w,h);put(i++,buf)}progress(i/n);await frame();if(j!==job)return}
+    progress(1,held(HOME.dur,n,w,h))}
+  catch{progress(1,label);say('The clip that comes with this page did not load. Reload the page, or open a video of your own.')}}
+/* fetch the full video the first time a different range is asked for */
+async function homeVideo(){const r=await fetch(HOME.file);if(!r.ok)throw Error(r.status);const total=+r.headers.get('content-length')||9e6,parts=[];let got=0;
+  for(const rd=r.body.getReader();;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;progress(Math.min(.98,got/total),`Fetching the full video: ${(got/1e6).toFixed(1)} MB`)}
+  await attach(new Blob(parts,{type:'video/mp4'}));native=30}
+
+/* ---------- your video ---------- */
+const once=(el,ev,ms)=>new Promise((ok,no)=>{const t=setTimeout(()=>{off();no(Error('timeout'))},ms),f=()=>{off();ok()},x=()=>{off();no(Error('decode'))},off=()=>{clearTimeout(t);el.removeEventListener(ev,f);el.removeEventListener('error',x)};el.addEventListener(ev,f);el.addEventListener('error',x)});
+const seek=async t=>{if(Math.abs(vid.currentTime-t)<1e-4&&vid.readyState>1)return;const p=once(vid,'seeked',8000);vid.currentTime=t;await p};
+const canCb='requestVideoFrameCallback'in HTMLVideoElement.prototype;
+async function findRate(j){ /* watch a few frames go by to learn the clip's own frame rate */
+  if(!canCb)return 30;const ts=[];try{await vid.play()}catch{return 30}
+  await new Promise(r=>{const end=setTimeout(r,1500);const f=(_,m)=>{ts.push(m.mediaTime);if(ts.length<16&&j===job)vid.requestVideoFrameCallback(f);else{clearTimeout(end);r()}};vid.requestVideoFrameCallback(f)});
+  vid.pause();const d=ts.slice(1).map((v,i)=>v-ts[i]).filter(v=>v>.004).sort((a,b)=>a-b);if(d.length<3)return 30;
+  const lo=d[Math.floor(d.length/4)],f=d.reduce((s,v)=>s+Math.round(v/lo),0)/d.reduce((s,v)=>s+v,0);return[23.976,24,25,29.97,30,48,50,59.94,60].find(c=>Math.abs(c-f)/c<.012)||clamp(f,5,120)}
+let native=30,label='';
+async function attach(blob){
+  if(vid){vid.pause();vid.removeAttribute('src');vid.load()}if(url)URL.revokeObjectURL(url);
+  vid=document.createElement('video');vid.muted=true;vid.playsInline=true;vid.preload='auto';url=URL.createObjectURL(blob);
+  const p=once(vid,'loadeddata',20000);vid.src=url;await p;
+  if(!isFinite(vid.duration)){const q=once(vid,'durationchange',8000);vid.currentTime=1e7;await q;await seek(0)}
+  if(!vid.videoWidth)throw Error('decode')}
+async function open(file){
+  if(!file)return;if(!gl)return;const j=++job;say('');st.playing=false;
+  label=file.name;$('clip').hidden=true;progress(.01,'Reading '+label);
+  try{await attach(file);if(j!==job)return;native=await findRate(j);if(j!==job)return;
+    $('cstart').value=0;$('cstart').max=vid.duration;$('clen').max=vid.duration;$('clen').value=tidy(Math.min(vid.duration,12));$('clip').hidden=false;
+    goTo(PRE[0].e);st.speed=1;$('speed').value=1;await build()}
+  catch(e){if(j!==job&&!$('clip').hidden)return;progress(1,label);say('This browser could not read that file. MP4 (H.264) and WebM usually work; converting it to one of those should fix it.')}}
+async function build(){
+  const j=++job;say('');st.playing=false;const total=vid.duration;
+  const from=clamp(+$('cstart').value||0,0,Math.max(0,total-.2)),len=clamp(+$('clen').value||12,.2,total-from);$('cstart').value=tidy(from);
+  const lim=gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);let[side,cap]=[[256,180],[448,480],[640,420]][$('detail').value],n,w,h;
+  for(;;){const k=Math.min(1,side/Math.max(vid.videoWidth,vid.videoHeight));w=Math.max(2,Math.round(vid.videoWidth*k));h=Math.max(2,Math.round(vid.videoHeight*k));
+    n=clamp(Math.round(len*native),2,Math.min(cap,lim));if(shape(w,h,n,len))break;side=side*.75|0;cap=cap*.75|0;if(side<96){progress(1,label);return say('There is not enough graphics memory to hold this clip. Try a shorter length or Light detail.')}}
+  setFrac(0);bc.imageSmoothingQuality='high';
+  const rate=n/len,have=new Uint8Array(n);let got=0;
+  const grab=i=>{if(have[i])return;bc.drawImage(vid,0,0,w,h);put(i,buf);have[i]=1;got++;progress(Math.min(.999,got/n),`Loading ${label}: frame ${got} of ${n}`)};
+  const at=i=>Math.min(from+(i+.5)/rate,total-.001);
+  const T=performance.now();let i=0;
+  for(;i<n;i++){await seek(at(i));if(j!==job)return;grab(i);
+    /* long gaps between keyframes make seeking slow: then play the clip through once and catch frames as they pass */
+    if(i===9&&canCb&&(performance.now()-T)/10*n/1000>len*1.4){i++;break}}
+  if(i<n){await seek(at(i));let last=performance.now();
+    const tick=(_,m)=>{last=performance.now();if(j!==job)return;const k=Math.floor((m.mediaTime-from)*rate+.02);if(k>=0&&k<n)grab(k);if(m.mediaTime<from+len&&!vid.ended)vid.requestVideoFrameCallback(tick);else last=0};
+    vid.requestVideoFrameCallback(tick);try{await vid.play()}catch{last=0}
+    while(last&&performance.now()-last<2500&&!vid.ended&&j===job)await new Promise(r=>setTimeout(r,80));if(j!==job)return;vid.pause();
+    for(let k=0;k<n;k++)if(!have[k]){await seek(at(k));if(j!==job)return;grab(k)}}
+  progress(1,held(len,n,w,h));if(!still){st.playing=true}}
+$('open').onclick=()=>$('file').click();$('file').onchange=e=>{open(e.target.files[0]);e.target.value=''};
+const reload=async()=>{say('');for(const b of['rebuild','whole'])$(b).disabled=true;try{if(!vid){job++;await homeVideo()}await build()}catch{progress(1,label);say('Loading stopped partway. Press Load to try again.')}finally{for(const b of['rebuild','whole'])$(b).disabled=false}};
+$('rebuild').onclick=reload;$('whole').onclick=()=>{$('cstart').value=0;$('clen').value=tidy(vid?vid.duration:HOME.dur);reload()};
+$('detail').value=coarse?0:1;
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>{e.preventDefault();open(e.dataTransfer.files[0])});
+
+/* ---------- saving ---------- */
+(async()=>{/* inside Claude the host saves files; anywhere else the page downloads them itself */
+  const dl=window.claude?.use?await window.claude.use('downloads'):{save:({filename,data})=>{const l=document.createElement('a');l.href=URL.createObjectURL(data);l.download=filename;l.click();setTimeout(()=>URL.revokeObjectURL(l.href),6e4)}};if(!dl)return;$('png').hidden=false;
+  const save=async(filename,data)=>{try{await dl.save({filename,data})}catch(e){if(!/declin|cancel|abort|denied/i.test((e?.code||'')+(e?.message||'')))say('The file could not be saved here.')}};
+  $('png').onclick=()=>{draw();slice.toBlob(b=>b&&save('slice.png',b),'image/png')};
+  const type=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder?.isTypeSupported(t));if(!type||!slice.captureStream)return;
+  $('rec').hidden=false;$('rec').onclick=()=>{if(recorder){recorder.stop();return}
+    slice.width&=~1;slice.height&=~1;const parts=[],r=new MediaRecorder(slice.captureStream(30),{mimeType:type,videoBitsPerSecond:12e6});
+    r.ondataavailable=e=>e.data.size&&parts.push(e.data);
+    r.onstop=()=>{recorder=null;st.playing=false;dirty=true;set($('rec'),'Record one pass');if(parts.length)save('slice-pass.'+(type.includes('mp4')?'mp4':'webm'),new Blob(parts,{type:type.split(';')[0]}))};
+    recorder=r;set($('rec'),'Stop recording');setFrac(st.dir>0?0:1);draw();r.start(500);st.playing=true}})();
+
+/* ---------- clock ---------- */
+let was=0;
+function tick(t){const dt=Math.min(.1,(t-was)/1000);was=t;if(anim)anim(t);else fly(dt);
+  if(st.playing&&!anim){const[lo,hi]=lims(),end=st.dir>0?hi:lo;let s=st.s+st.dir*st.speed*2*half[2]/vol.dur*dt;
+    if((s-end)*st.dir>0){if(recorder){s=end;st.playing=false;const r=recorder;setTimeout(()=>r.state!=='inactive'&&r.stop(),120)}
+      else if(st.loop==='once'){s=end;st.playing=false}else if(st.loop==='bounce'){s=end;st.dir*=-1}else s=st.dir>0?lo:hi}
+    st.s=s;pivot=null;dirty=true}
+  if(dirty){dirty=false;draw()}requestAnimationFrame(tick)}
+const ro=new ResizeObserver(()=>dirty=true);ro.observe(slice);ro.observe(block);
+const mo=new MutationObserver(()=>dirty=true);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>dirty=true);document.fonts?.ready.then(()=>dirty=true);
+const hot=window.claude?.hot;
+hot?.snapshot?.(()=>({e:st.e,f:frac(),depth:st.depth,dir:st.dir,speed:st.speed,loop:st.loop,blend:$('blend').checked,win:st.win,at:st.at}));
+function start(d){d=d||{};st.e={yaw:-38,tilt:14,roll:0,...d.e};st.depth=d.depth||1.6;st.dir=d.dir||1;st.speed=d.speed||4;st.loop=d.loop||'loop';st.win=d.win||null;st.at=d.at||null;$('speed').value=st.speed;$('loop').value=st.loop;$('blend').checked=d.blend??true;
+  if(!initGL())return;st.q=fromE(st.e);Object.assign(vol,{w:448,h:252});sizeBox();basis();setFrac(d.f??.44);sample();requestAnimationFrame(tick)}
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script>
+</body>
+</html>
