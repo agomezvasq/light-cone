@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Slice player</title>
-<meta name="claude:search" content="A video player that treats a clip as a solid block of width, height and time, and plays it by pushing a flat plane through the block in any direction. It opens on a sunset timelapse, and takes any video file. You tilt the plane by dragging or fly through with WASD and QE, and scrub or play along its normal. Shows the current slice beside a 3D cutaway of the block, in a plain black interface with uppercase labels. Also known as slit-scan, space-time volume or video cube viewer.">
-<meta name="description" content="Treat a video as a solid block of time and slice it at any angle.">
-<meta property="og:title" content="Slice player">
-<meta property="og:description" content="Treat a video as a solid block of time and slice it at any angle.">
-<meta property="og:image" content="https://agomezvasq.github.io/slice-player/card.jpg">
+<title>Light cone</title>
+<meta name="claude:search" content="A video player that treats a clip as a solid block of width, height and time, and plays it by pushing a flat plane or a light cone through the block in any direction. It opens on a sunset timelapse, and takes any video file. You tilt the plane by dragging or fly through with WASD and QE, and scrub or play along its normal. Shows the current slice beside a 3D cutaway of the block, in a plain black interface with uppercase labels. Also known as slit-scan, space-time volume or video cube viewer.">
+<meta name="description" content="Treat a video as a solid block of time, and cut it with a plane at any angle or with a light cone.">
+<meta property="og:title" content="Light cone">
+<meta property="og:description" content="Treat a video as a solid block of time, and cut it with a plane at any angle or with a light cone.">
+<meta property="og:image" content="https://agomezvasq.github.io/light-cone/card.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap">
@@ -49,7 +49,7 @@ claude-header{flex:none}
 @media(max-width:600px){.head{flex-wrap:wrap;padding-inline:16px}.head h1{flex:1}.head p{order:3;flex:1 0 100%}}
 </style>
 <claude-header><div class="head">
-  <h1>Slice player</h1>
+  <h1>Light cone</h1>
   <p id="name" aria-live="polite">Loading Sunset timelapse</p>
   <button id="free" hidden>Free videos</button>
   <button id="open">Open video</button>
@@ -351,12 +351,12 @@ function crater(){const N=96,T=.013,inside=p=>p.every((v,i)=>Math.abs(v)<=half[i
     const pt=(e,z,up=0)=>add(add(e.p,e.d,z),e.n,up),A=[pt(a,-T),pt(a,0,T*.6),pt(a,T)],Z=[pt(b,-T),pt(b,0,T*.6),pt(b,T)];
     glass.facet([A[0],Z[0],Z[1],A[1]],norm(add(a.n,a.d,-.9)),16);glass.facet([A[1],Z[1],Z[2],A[2]],norm(add(a.n,a.d,.9)),16)}}
 /* the normal: a six-sided crystal turned from one outline, drawn far facets first */
-function arrow(c,n,L){const S=6,line=[[-L,.0115],[L-.06,.0115],[L-.035,.04],[L+.08,0]],e1=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),e2=cross(n,e1);
+function arrow(c,n,L){const S=6,line=[[-L,.0175],[L-.055,.0175],[L-.03,.048],[L+.08,0]],e1=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),e2=cross(n,e1);
   const at=(k,i)=>{const[z,w]=line[k],a=(i+.5)/S*Math.PI*2;return add(add(add(c,n,z),e1,Math.cos(a)*w),e2,Math.sin(a)*w)},list=[];
   for(let k=0;k<line.length-1;k++)for(let i=0;i<S;i++){const a=(i+1)/S*Math.PI*2,out=add(e1.map(v=>v*Math.cos(a)),e2,Math.sin(a)),dz=line[k+1][0]-line[k][0],dw=line[k+1][1]-line[k][1],N=norm(add(out.map(v=>v*dz),n,-dw));
     const pts=[at(k,i),at(k+1,i),at(k+1,i+1),at(k,i+1)].filter((p,j,l)=>Math.hypot(...add(p,l[(j+1)%4],-1))>1e-6),m=mean(pts),front=dot(N,add(cam.eye,m,-1))>0;if(front)list.push({pts,N,d:Math.hypot(...add(cam.eye,m,-1))})}
-  list.sort((a,b)=>b.d-a.d);const ball=add(c,n,-L),near=dot(n,cam.f)>0;if(!near)orb(ball,.02);
-  for(const f of list)glass.shade(f.pts.map(cam.P),2.4);for(const f of list)glass.facet(f.pts,f.N,30);if(near)orb(ball,.02)}
+  list.sort((a,b)=>b.d-a.d);const ball=add(c,n,-L),near=dot(n,cam.f)>0;if(!near)orb(ball,.029);
+  for(const f of list)glass.shade(f.pts.map(cam.P),2.4);for(const f of list)glass.facet(f.pts,f.N,30);if(near)orb(ball,.029)}
 /* a glass sphere: like a real one, it shows the scene behind it small and upside down */
 function orb(c,size){const r=dpr(),[x,y]=cam.P(c),e=cam.P(add(c,cam.R,size)),R=Math.hypot(e[0]-x,e[1]-y),ring=(q,a,b)=>{const g=bx.createRadialGradient(x+a*R,y+b*R,0,x,y,R);for(const[k,v]of q)g.addColorStop(k,v);bx.fillStyle=g;bx.fillRect(x-R,y-R,2*R,2*R)};
   bx.save();bx.beginPath();bx.arc(x,y,R+1.2*r,0,7);bx.fillStyle='rgba(0,0,0,.4)';bx.fill();bx.beginPath();bx.arc(x,y,R,0,7);bx.save();bx.clip();bx.fillStyle='#000';bx.fill();
@@ -386,7 +386,7 @@ function draw(){
   const put3=(t,p)=>{const[x,y]=cam.P(p),m=bx.measureText(t.toUpperCase()).width/2+4*r;bx.fillText(t.toUpperCase(),clamp(x,m,W-m),clamp(y,10*r,H-10*r))};
   put3('width',[0,Y+g,fr*(Z+g*.4)]);put3('height',[sd*(X+g*1.3),0,fr*Z]);put3('time 0 s',[-sd*(X+g),Y+g,-Z]);put3(tidy(vol.dur)+' s',[-sd*(X+g),Y+g,Z]);
   /* the normal: a crystal point in the direction of travel, a glass sphere behind */
-  const c=st.at?here():poly.length>2?mean(poly):centre(),L=.19;
+  const c=st.at?here():poly.length>2?mean(poly):centre(),L=.14;
   ends=[1,-1].map(k=>({k,p:cam.P(add(c,B.n,k*L)),front:k*dot(B.n,cam.f)<0}));
   arrow(c,st.dir>0?B.n:B.n.map(v=>-v),L);
   labels(poly)}
@@ -482,7 +482,7 @@ drag(block,e=>{const w=hit(e),r=dpr();
   if(w==='look')return(dx,dy)=>{st.az-=dx*.008;st.el=clamp(st.el+dy*.008,-1.5,1.5)};
   if(w==='push')return(dx,dy)=>{const c=here(),a=cam.P(c),b=cam.P(add(c,B.n,.1));let v=[b[0]-a[0],b[1]-a[1]],l=Math.hypot(...v),m=12*r;if(l<m)v=l<1?[0,-m]:v.map(k=>k*m/l),l=m;
     st.s=clamp(st.s+(dx*r*v[0]+dy*r*v[1])/(l*l)*.1,...lims());pivot=null};
-  const f=w.front?1:-1,arm=.19*cam.H/2/(cam.dist*cam.tf);
+  const f=w.front?1:-1,arm=.14*cam.H/2/(cam.dist*cam.tf);
   return(dx,dy)=>{face(rot(axq(cam.R,f*dy*r/arm),rot(axq(cam.Dn,-f*dx*r/arm),B.n)))}});
 block.addEventListener('wheel',e=>{e.preventDefault();st.cam=clamp(st.cam*Math.exp(e.deltaY*.0012),.35,2.5);dirty=true},{passive:false});
 
@@ -598,12 +598,12 @@ $('libx').onclick=()=>$('lib').close();$('lib').onclick=e=>{if(e.target===$('lib
 (async()=>{/* inside Claude the host saves files; anywhere else the page downloads them itself */
   const dl=window.claude?.use?await window.claude.use('downloads'):{save:({filename,data})=>{const l=document.createElement('a');l.href=URL.createObjectURL(data);l.download=filename;l.click();setTimeout(()=>URL.revokeObjectURL(l.href),6e4)}};if(!dl)return;$('png').hidden=false;
   const save=async(filename,data)=>{try{await dl.save({filename,data})}catch(e){if(!/declin|cancel|abort|denied/i.test((e?.code||'')+(e?.message||'')))say('The file could not be saved here.')}};
-  $('png').onclick=()=>{draw();slice.toBlob(b=>b&&save('slice.png',b),'image/png')};
+  $('png').onclick=()=>{draw();slice.toBlob(b=>b&&save('light-cone.png',b),'image/png')};
   const type=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm'].find(t=>window.MediaRecorder?.isTypeSupported(t));if(!type||!slice.captureStream)return;
   $('rec').hidden=false;$('rec').onclick=()=>{if(recorder){recorder.stop();return}
     slice.width&=~1;slice.height&=~1;const parts=[],r=new MediaRecorder(slice.captureStream(30),{mimeType:type,videoBitsPerSecond:12e6});
     r.ondataavailable=e=>e.data.size&&parts.push(e.data);
-    r.onstop=()=>{recorder=null;st.playing=false;dirty=true;set($('rec'),'Record one pass');if(parts.length)save('slice-pass.'+(type.includes('mp4')?'mp4':'webm'),new Blob(parts,{type:type.split(';')[0]}))};
+    r.onstop=()=>{recorder=null;st.playing=false;dirty=true;set($('rec'),'Record one pass');if(parts.length)save('light-cone.'+(type.includes('mp4')?'mp4':'webm'),new Blob(parts,{type:type.split(';')[0]}))};
     recorder=r;set($('rec'),'Stop recording');setFrac(st.dir>0?0:1);draw();r.start(500);st.playing=true}})();
 
 /* ---------- clock ---------- */

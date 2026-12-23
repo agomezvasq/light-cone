@@ -1,8 +1,8 @@
-# Slice player
+# Light cone
 
-Play a video in any direction. **[Try it](https://agomezvasq.github.io/slice-player/)**
+Play a video in any direction. **[Try it](https://agomezvasq.github.io/light-cone/)**
 
-A video is a stack of frames, so it can be treated as a solid block: width × height × time. Normal playback pushes a flat plane through that block with its normal pointing along time. Slice player lets you point that plane anywhere, move it along its own normal, and see what it cuts.
+A video is a stack of frames, so it can be treated as a solid block: width × height × time. Normal playback pushes a flat plane through that block with its normal pointing along time. Light cone lets you point that plane anywhere, move it along its own normal, and see what it cuts. You can also bend it into a light cone, so one picture shows the present at its centre and the past towards its edges.
 
 ![A sunset timelapse cut diagonally, so one image runs from dusk to night](screenshot.png)
 
