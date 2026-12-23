@@ -173,13 +173,18 @@ const slerp=(a,b,k)=>{let d=a.reduce((s,v,i)=>s+v*b[i],0);if(d<0){b=b.map(v=>-v)
 const fromE=e=>mul(mul(axq([0,1,0],e.yaw*D),axq([1,0,0],e.tilt*D)),axq([0,0,1],e.roll*D));
 
 /* ---------- state ---------- */
-const st={q:[0,0,0,1],e:{yaw:0,tilt:0,roll:0},s:0,depth:1.6,dir:1,playing:false,speed:4,loop:'loop',win:null,at:null,az:.5,el:.4,cam:.86};
+const st={q:[0,0,0,1],e:{yaw:0,tilt:0,roll:0},s:0,depth:1.6,dir:1,playing:false,speed:4,loop:'loop',win:null,at:null,fit:[1,1],az:.5,el:.4,cam:.86};
 const vol={w:16,h:9,n:1,dur:131.9};
 let half=[.5,.28,.6],B,pivot=null,anim=null,dirty=true,recorder=null;
 const basis=()=>{B={u:rot(st.q,[1,0,0]),v:rot(st.q,[0,1,0]),n:rot(st.q,[0,0,1])}};
 const reach=a=>Math.abs(a[0])*half[0]+Math.abs(a[1])*half[1]+Math.abs(a[2])*half[2];
 /* st.win is the plane's own [width, height] in block units; null means wide enough for the whole slice */
 const extent=()=>st.win||[2*reach(B.u),2*reach(B.v)];
+/* how much of the block the left view spans. Turning the plane never changes it; only a preset, a new clip, a reset or resizing the plane does */
+const refit=(b=B)=>{st.fit=[2*reach(b.u),2*reach(b.v)];dirty=true};
+let shown=null;
+function settle(dt){const to=st.win||st.fit;if(!shown||still){if(!shown||shown.some((v,i)=>v!==to[i])){shown=[...to];dirty=true}return}
+  const k=1-Math.exp(-dt*14);if(shown.some((v,i)=>v!==to[i])){shown=shown.map((v,i)=>Math.abs(to[i]/v-1)<.001?to[i]:v*(to[i]/v)**k);dirty=true}}
 /* first and last positions along the normal where the plane still touches the block */
 function lims(){const R=reach(B.n);if(!st.win)return[-R,R];let lo=1e9,hi=-1e9;const a=st.at||[0,0];
   for(let i=-3;i<4;i++)for(let j=-3;j<4;j++){const o=add(B.u.map(c=>c*(a[0]+i/6*st.win[0])),B.v,a[1]+j/6*st.win[1]);let t0=-1e9,t1=1e9;
@@ -212,7 +217,7 @@ function stand(p){p=p.map((c,i)=>clamp(c,-half[i],half[i]));st.s=dot(B.n,p);st.a
 function turn(q,keepE){pivot??=here();const l=Math.hypot(...q);st.q=q.map(v=>v/l);basis();if(st.at)st.at=[dot(B.u,pivot),dot(B.v,pivot)];
   const r=reach(B.n);st.s=clamp(dot(B.n,pivot),-r,r);if(!keepE)readE();dirty=true}
 const spin=(axis,a)=>turn(mul(axq(axis,a),st.q));
-function goTo(e){anim=null;if(!st.win)st.at=null;const a=st.q,b=fromE(e);if(still){turn(b,true);Object.assign(st.e,e);return}
+function goTo(e,keep){anim=null;if(!keep){const q=fromE(e);refit({u:rot(q,[1,0,0]),v:rot(q,[0,1,0])})}if(!st.win)st.at=null;const a=st.q,b=fromE(e);if(still){turn(b,true);Object.assign(st.e,e);return}
   const t0=performance.now();pivot=here();anim=t=>{const k=clamp((t-t0)/550,0,1),z=k*k*(3-2*k);turn(slerp(a,b,z));if(k===1){Object.assign(st.e,e);anim=null}}}
 
 /* ---------- GL: one offscreen context holds the volume and paints both views ---------- */
@@ -278,7 +283,7 @@ function cast(p,d,t0,t1){for(let i=0;i<3;i++){if(Math.abs(d[i])<1e-9){if(Math.ab
 function draw(){
   const hot=getComputedStyle(block).caretColor,ink=getComputedStyle(block).color,r=dpr();
   let[W,H]=fit(slice);
-  const ex=extent(),at=st.at||[0,0],win=st.win?st.win.map(v=>v/2):[99,99],sc=view=Math.min(W/ex[0],H/ex[1])*.97;
+  const ex=shown||st.fit,at=st.at||[0,0],win=st.win?st.win.map(v=>v/2):[99,99],sc=view=Math.min(W/ex[0],H/ex[1])*.97;
   paint('slice',W,H,{u:B.u,v:B.v,sc,win,pan:at.map(v=>-v*sc)},sx);
   [W,H]=fit(block);cam=camera(W,H);bx.clearRect(0,0,W,H);
   paint('block',W,H,{u:B.u,v:B.v,win,at,eye:cam.eye,R:cam.R,Dn:cam.Dn,F:cam.f,tf:cam.tf},bx);
@@ -326,7 +331,7 @@ $('presets').onclick=e=>{const b=e.target.closest('button');if(b)goTo(PRE[b.data
 const deg=v=>Math.round(v)+'°',ang=(id,name,k,lim)=>({id,name,min:-lim,max:lim,step:1,get:()=>st.e[k],show:deg,put:v=>{anim=null;st.e[k]=v;turn(fromE(st.e),true)}});
 const side=(id,name,i)=>({id,name,min:.03,max:3,step:.01,get:()=>extent()[i],show:v=>st.win?Math.round(v/half[0]*50)+'%':'Full',put:v=>{sheet();st.win=st.win.map((w,k)=>k===i?v:w);dirty=true}});
 const SL=[side('swide','Plane width',0),side('stall','Plane height',1),ang('syaw','Turn','yaw',180),ang('stilt','Tilt','tilt',90),ang('sroll','Roll','roll',180),
-  {id:'sdepth',name:'Time depth',min:.2,max:4,step:.05,get:()=>st.depth,show:v=>v.toFixed(2)+'×',put:v=>{const f=frac();st.depth=v;sizeBox();setFrac(f)}}];
+  {id:'sdepth',name:'Time depth',min:.2,max:4,step:.05,get:()=>st.depth,show:v=>v.toFixed(2)+'×',put:v=>{const f=frac();st.depth=v;sizeBox();setFrac(f);refit()}}];
 $('sliders').innerHTML=SL.map(s=>`<label for="${s.id}">${s.name}</label><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.id==='sdepth'?s.step:'any'}"><output id="${s.id}o" for="${s.id}"></output>`).join('');
 for(const s of SL)$(s.id).oninput=e=>s.put(+e.target.value);
 let scrubbing=false;
@@ -337,7 +342,7 @@ const step=k=>{st.playing=false;st.s=clamp(st.s+k*2*half[2]/vol.n,...lims());piv
 $('play').onclick=toggle;$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 $('rev').onclick=()=>{st.dir*=-1;dirty=true};
 $('speed').onchange=e=>st.speed=+e.target.value;$('loop').onchange=e=>st.loop=e.target.value;
-$('blend').onchange=()=>dirty=true;$('level').onclick=()=>goTo({...st.e,roll:0});
+$('blend').onchange=()=>dirty=true;$('level').onclick=()=>goTo({...st.e,roll:0},true);
 if(!document.fullscreenEnabled)$('full').hidden=true;
 $('full').onclick=()=>$('slicev').requestFullscreen().catch(()=>say('Full screen is blocked here. Open the page in its own tab to use it.'));
 /* flying: held keys, eased so that starts and stops are soft */
@@ -372,7 +377,7 @@ function drag(el,start){el.addEventListener('pointerdown',e=>{if(e.button)return
     el.addEventListener('pointermove',m);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up)})}
 drag(slice,e=>e.shiftKey?(dx,dy)=>{const k=dpr()/view,a=st.at||[0,0];stand(add(add(B.n.map(c=>c*st.s),B.u,a[0]-dx*k),B.v,a[1]-dy*k))}:(dx,dy)=>{const k=2.4/Math.min(slice.clientWidth,slice.clientHeight);
   const a=B.v,b=B.u;spin(a,dx*k);spin(b,-dy*k)});
-slice.addEventListener('dblclick',()=>{st.win=st.at=null;dirty=true});
+slice.addEventListener('dblclick',()=>{st.win=st.at=null;refit();dirty=true});
 slice.addEventListener('wheel',e=>{e.preventDefault();anim=null;const d=e.deltaY*(e.deltaMode?16:1);
   if(e.ctrlKey||e.metaKey)grow(d*.004,d*.004);else{st.s=clamp(st.s+d*.0006,...lims());pivot=null}dirty=true},{passive:false});
 const at=e=>{const b=block.getBoundingClientRect(),r=dpr();return[(e.clientX-b.left)*r,(e.clientY-b.top)*r]};
@@ -394,7 +399,7 @@ const HOME={file:'sunset.mp4',name:'Sunset timelapse',dur:131.9,n:480,w:448,h:25
 let job=0,vid=null,url=null;
 const progress=(k,t)=>{$('bar').hidden=k>=1;$('bar').firstElementChild.style.width=k*100+'%';if(t)$('name').textContent=t};
 const frame=()=>new Promise(r=>{const id=setTimeout(r,60);requestAnimationFrame(()=>{clearTimeout(id);r()})});
-function shape(w,h,n,dur){if(!alloc(w,h,n))return false;Object.assign(vol,{w,h,n,dur});buf.width=w;buf.height=h;const f=B?frac():0;sizeBox();if(B)setFrac(f);dirty=true;return true}
+function shape(w,h,n,dur){if(!alloc(w,h,n))return false;Object.assign(vol,{w,h,n,dur});buf.width=w;buf.height=h;const f=B?frac():0;sizeBox();if(B){setFrac(f);refit()}dirty=true;return true}
 const held=(d,n,w,h)=>`${label}: ${tidy(d)} s held as ${n} frames of ${w} × ${h}`;
 async function sample(){const j=++job,k=coarse?2:1,n=HOME.n/k,w=Math.round(HOME.w/(k>1?1.75:1)),h=Math.round(w*HOME.h/HOME.w);label=HOME.name;
   if(!shape(w,h,n,HOME.dur))return say('There is not enough graphics memory for this clip.');
@@ -510,7 +515,7 @@ $('libx').onclick=()=>$('lib').close();$('lib').onclick=e=>{if(e.target===$('lib
 
 /* ---------- clock ---------- */
 let was=0;
-function tick(t){const dt=Math.min(.1,(t-was)/1000);was=t;if(anim)anim(t);else fly(dt);
+function tick(t){const dt=Math.min(.1,(t-was)/1000);was=t;if(anim)anim(t);else fly(dt);settle(dt);
   if(st.playing&&!anim){const[lo,hi]=lims(),end=st.dir>0?hi:lo;let s=st.s+st.dir*st.speed*2*half[2]/vol.dur*dt;
     if((s-end)*st.dir>0){if(recorder){s=end;st.playing=false;const r=recorder;setTimeout(()=>r.state!=='inactive'&&r.stop(),120)}
       else if(st.loop==='once'){s=end;st.playing=false}else if(st.loop==='bounce'){s=end;st.dir*=-1}else s=st.dir>0?lo:hi}
@@ -522,7 +527,7 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>dirty=tr
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({e:st.e,f:frac(),depth:st.depth,dir:st.dir,speed:st.speed,loop:st.loop,blend:$('blend').checked,win:st.win,at:st.at}));
 function start(d){d=d||{};st.e={yaw:-38,tilt:14,roll:0,...d.e};st.depth=d.depth||1.6;st.dir=d.dir||1;st.speed=d.speed||4;st.loop=d.loop||'loop';st.win=d.win||null;st.at=d.at||null;$('speed').value=st.speed;$('loop').value=st.loop;$('blend').checked=d.blend??true;
-  if(!initGL())return;st.q=fromE(st.e);Object.assign(vol,{w:448,h:252});sizeBox();basis();setFrac(d.f??.44);sample();requestAnimationFrame(tick)}
+  if(!initGL())return;st.q=fromE(st.e);Object.assign(vol,{w:448,h:252});sizeBox();basis();refit();setFrac(d.f??.44);sample();requestAnimationFrame(tick)}
 hot?.ready?hot.ready(start):start(hot?.data);
 }
 </script>
