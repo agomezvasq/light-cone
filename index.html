@@ -395,7 +395,7 @@ const flow=(v,a,b)=>v*v<.02?'':v>0?a:b;
 const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
 function labels(poly){
   if(cone()){const e=extent(),t0=tip(),m=st.win?t0:[0,0];poly=[];for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){const q=surf(m[0]+(i/16-.5)*e[0],m[1]+(j/16-.5)*e[1]);if(q.every((v,i)=>Math.abs(v)<=half[i]+1e-6))poly.push(q)}}
-  const way=cone()&&Math.abs(B.n[2])>.9?(B.n[2]*st.k>0?'centre later, edges earlier':'centre earlier, edges later'):flow(B.u[2],'→','←')+' '+flow(B.v[2],'↓','↑');set($('axes'),way.trim()&&(/[a-z]/.test(way)?way:'Time '+way.trim()));
+  const way=flow(B.u[2],'→','←')+' '+flow(B.v[2],'↓','↑');set($('axes'),way.trim()&&'Time '+way.trim());
   if(st.win&&!cone())for(const[ax,i,k]of[[B.u,0,1],[B.u,0,-1],[B.v,1,1],[B.v,1,-1]]){const f=p=>k*(dot(ax,p)-st.at[i])-st.win[i]/2,out=[];
     poly.forEach((p,j)=>{const q=poly[(j+1)%poly.length],a=f(p),b=f(q);if(a<=0)out.push(p);if(a*b<0)out.push(add(p,add(q,p,-1),a/(a-b)))});poly=out}
   const t=poly.map(p=>(p[2]/half[2]+1)/2*vol.dur),a=Math.min(...t),b=Math.max(...t);
