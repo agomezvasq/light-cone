@@ -28,6 +28,9 @@ input[type=range]::-webkit-slider-runnable-track{height:1px;background:#5a5a5a}
 input[type=range]::-moz-range-track{height:1px;background:#5a5a5a}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;margin-top:-6px;border-radius:50%;background:var(--ink)}
 input[type=range]::-moz-range-thumb{width:13px;height:13px;border:0;border-radius:50%;background:var(--ink)}
+#scrub{--at:calc(6.5px + (100% - 13px)*var(--p,0))}
+#scrub::-webkit-slider-runnable-track{background:linear-gradient(90deg,var(--ink) var(--at),#4a4a4a var(--at))}
+#scrub::-moz-range-progress{height:1px;background:var(--ink)}
 .row{display:flex;flex-wrap:wrap;gap:0 20px;align-items:center}
 [hidden]{display:none!important}
 @media(pointer:coarse){button,select{height:44px}input{font-size:16px!important}input[type=range]{height:44px}}
@@ -253,8 +256,8 @@ vec2 px(){return vec2(gl_FragCoord.x,res.y-gl_FragCoord.y);}
 `;
 const FS={slice:head+`uniform vec3 u,v;uniform float sc;uniform vec2 pan,win;
 void main(){vec2 q=(px()-.5*res-pan)/sc;if(abs(q.x+pan.x/sc)>win.x||abs(q.y+pan.y/sc)>win.y){o=vec4(0.,0.,0.,1.);return;}vec3 p=u*q.x+v*q.y+n*(s-k*length(q-at));vec3 d=abs(p)-hf;
- vec3 bg=vec3(win.x<50.?.12:0.);if(max(d.x,max(d.y,d.z))>1e-4){o=vec4(bg,1.);return;}
- vec4 c=look(p);o=vec4(mix(vec3(.13),c.rgb,c.a),1.);}`,
+ vec3 bg=vec3(0.);if(max(d.x,max(d.y,d.z))>1e-4){o=vec4(bg,1.);return;}
+ vec4 c=look(p);o=vec4(c.rgb*c.a,1.);}`,
 block:head+`uniform vec3 eye,R,Dn,F,u,v;uniform float tf;uniform vec2 win;
 void main(){vec2 q=(px()-.5*res)/(.5*res.y)*tf;vec3 d=F+R*q.x+Dn*q.y;
  vec3 iv=1./(d+vec3(1e-9)),a=(-hf-eye)*iv,b=(hf-eye)*iv,lo=min(a,b),hi=max(a,b);
@@ -268,7 +271,7 @@ void main(){vec2 q=(px()-.5*res)/(.5*res.y)*tf;vec3 d=F+R*q.x+Dn*q.y;
   else if(t0<min(t1,lo)-1e-4){tp=-1.;t=t0;}else{tp=hi;t=max(t0,hi);if(t>=t1){o=vec4(0.);return;}}}
  vec4 c=look(clamp(eye+d*t,-hf,hf));float sh=tp>=t0?1.:(t0==lo.y?.86:t0==lo.x?.55:.7);
  if(tp>=t0){vec3 w=eye+d*t;if(cone){vec2 g=vec2(dot(w,u),dot(w,v))-at;vec3 m=normalize(n+k*(u*g.x+v*g.y)/max(length(g),1e-4));sh=.72+.38*abs(dot(m,normalize(R*-.5-Dn*.75-F)));}if(abs(dot(w,u)-at.x)>win.x||abs(dot(w,v)-at.y)>win.y)sh=.3;}
- o=vec4(mix(vec3(.3),c.rgb,c.a)*sh,1.);}`};
+ o=vec4(c.rgb*c.a*sh,1.);}`};
 const prog={};let tex=null;
 function initGL(){
   if(!gl){say('This browser has WebGL 2 turned off, and the player needs it to hold the video block.');return false}
@@ -396,7 +399,7 @@ function labels(poly){
     poly.forEach((p,j)=>{const q=poly[(j+1)%poly.length],a=f(p),b=f(q);if(a<=0)out.push(p);if(a*b<0)out.push(add(p,add(q,p,-1),a/(a-b)))});poly=out}
   const t=poly.map(p=>(p[2]/half[2]+1)/2*vol.dur),a=Math.min(...t),b=Math.max(...t);
   set($('where'),!t.length?'Outside the block':b-a<.05?`${a.toFixed(1)} s`:`${a.toFixed(1)} to ${b.toFixed(1)} s`);
-  if(document.activeElement!==$('scrub')||!scrubbing)$('scrub').value=frac();
+  const past=frac();$('scrub').style.setProperty('--p',past);if(document.activeElement!==$('scrub')||!scrubbing)$('scrub').value=past;
   for(const s of SL){const v=s.get();if(+$(s.id).value!==v)$(s.id).value=v;set($(s.id+'o'),s.show(v))}
   for(const b of $('presets').children){const p=PRE[b.dataset.i],d=Math.abs(st.q.reduce((s,v,i)=>s+v*p.q[i],0));b.setAttribute('aria-pressed',d>.99999&&(p.k>0)===cone())}
   const act=st.playing?'Pause':st.dir<0?'Play backwards':'Play';if($('play').ariaLabel!==act){$('play').ariaLabel=act;$('play').querySelector('path').setAttribute('d',st.playing?'M3 1.5h3.5v13H3zM9.5 1.5H13v13H9.5z':st.dir<0?'M13 1.5v13L2 8z':'M3 1.5v13L14 8z')}$('rev').setAttribute('aria-pressed',st.dir<0)}
