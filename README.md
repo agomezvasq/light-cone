@@ -35,6 +35,7 @@ Use **Free videos** to search [Wikimedia Commons](https://commons.wikimedia.org)
 | 1 to 6 | Presets: Standard, Columns, Rows, Diagonal, Corner, Cone |
 | Drag the slice | Tilt the plane |
 | Scroll on the slice | Move along the normal |
+| Adjust | Drag a slider or type its number; double-click a row for the default |
 | Double-click the slice | Reset the plane's size and position |
 
 ## How it works
@@ -45,7 +46,7 @@ Use **Free videos** to search [Wikimedia Commons](https://commons.wikimedia.org)
 - The block view casts one ray per pixel against the box, cut by the plane or the cone.
 - The plane turns, then tilts, then rolls. Turning and tilting never add roll, so level lines in the video stay level. It turns around the point where you are standing.
 
-Frame count and resolution are limited to fit in graphics memory. Load a shorter range for smoother motion.
+The whole video is loaded, but at most 480 frames of it, to fit in graphics memory. Shorter videos move more smoothly.
 
 ## Files
 

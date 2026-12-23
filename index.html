@@ -94,12 +94,13 @@ main section{display:flex;flex-direction:column;min-height:0}
 <style>
 .panel{padding:4px 20px 14px}
 @media(min-width:861px){.panel{overflow-y:auto;max-height:66%;flex:none}}
+#clip{display:none}/* hidden for now: remove this rule to bring back the start, length and detail controls */
 details+details{border-top:1px solid var(--line)}#presets{padding-bottom:6px}#presets button{height:32px}@media(pointer:coarse){#presets button{height:44px}}
 summary{min-height:40px;line-height:40px;cursor:pointer;color:var(--mute);list-style:none;display:flex;justify-content:space-between}
 summary::-webkit-details-marker{display:none}summary::after{content:"+"}details[open]>summary::after{content:"−"}
 summary:hover,details[open]>summary{color:var(--ink)}
-.sl{display:grid;grid-template-columns:96px minmax(0,1fr) 48px;gap:0 12px;align-items:center;color:var(--mute)}
-.sl output{text-align:right;font-variant-numeric:tabular-nums}
+.sl{display:grid;grid-template-columns:96px minmax(0,1fr) 56px;gap:0 12px;align-items:center;color:var(--mute)}
+.sl label{cursor:default}.num{width:100%;height:32px;border:0;border-bottom:1px solid transparent;border-radius:0;background:none;padding:0;text-align:right;color:var(--mute);font-variant-numeric:tabular-nums;cursor:text}.num:hover,.num:focus{color:var(--ink)}.num:focus{outline:0;border-color:var(--ink)}
 .chk{display:flex;align-items:center;gap:10px;min-height:40px;color:var(--mute);cursor:pointer}
 .chk input{appearance:none;-webkit-appearance:none;width:13px;height:13px;margin:0;border:1px solid var(--mute);cursor:pointer}.chk input:checked{background:var(--ink);border-color:var(--ink)}
 .fields{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}.fields label{display:grid;color:var(--mute)}.fields input,.fields select{color:var(--ink);width:100%}.fields select{border-bottom:1px solid var(--line)}
@@ -117,7 +118,7 @@ summary:hover,details[open]>summary{color:var(--ink)}
     <details>
       <summary>Adjust</summary>
       <div class="sl" id="sliders"></div>
-      <div class="row"><label class="chk" title="Mix the two nearest frames; off shows only the nearest one"><input id="blend" type="checkbox" checked>Interpolate</label><button id="level">Level</button></div>
+      <div class="row"><label class="chk" title="Mix the two nearest frames; off shows only the nearest one"><input id="blend" type="checkbox" checked>Interpolate</label></div>
     </details>
     <details id="clip">
       <summary>Clip</summary>
@@ -280,7 +281,7 @@ function initGL(){
 void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}`));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,FS[k]));gl.linkProgram(p);
     const loc={};for(let i=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i--;){const n=gl.getActiveUniform(p,i).name;loc[n]=gl.getUniformLocation(p,n)}prog[k]={p,loc}}
   gl.bindVertexArray(gl.createVertexArray());
-  glc.addEventListener('webglcontextlost',()=>say('The graphics card dropped the video block. Reload the page, then try Light detail.'));
+  glc.addEventListener('webglcontextlost',()=>say('The graphics card dropped the video block. Reload the page, or open a shorter video.'));
   return true}
 function alloc(w,h,n){
   if(tex)gl.deleteTexture(tex);while(gl.getError());
@@ -400,7 +401,7 @@ function labels(poly){
   const t=poly.map(p=>(p[2]/half[2]+1)/2*vol.dur),a=Math.min(...t),b=Math.max(...t);
   set($('where'),!t.length?'Outside the block':b-a<.05?`${a.toFixed(1)} s`:`${a.toFixed(1)} to ${b.toFixed(1)} s`);
   const past=frac();$('scrub').style.setProperty('--p',past);if(document.activeElement!==$('scrub')||!scrubbing)$('scrub').value=past;
-  for(const s of SL){const v=s.get();if(+$(s.id).value!==v)$(s.id).value=v;set($(s.id+'o'),s.show(v))}
+  for(const s of SL){const v=s.get();if(+$(s.id).value!==v)$(s.id).value=v;const o=$(s.id+'o'),t=s.show(v);if(document.activeElement!==o&&o.value!==t)o.value=t}
   for(const b of $('presets').children){const p=PRE[b.dataset.i],d=Math.abs(st.q.reduce((s,v,i)=>s+v*p.q[i],0));b.setAttribute('aria-pressed',d>.99999&&Math.sign(p.k)===(cone()?Math.sign(st.k):0))}
   const act=st.playing?'Pause':st.dir<0?'Play backwards':'Play';if($('play').ariaLabel!==act){$('play').ariaLabel=act;$('play').querySelector('path').setAttribute('d',st.playing?'M3 1.5h3.5v13H3zM9.5 1.5H13v13H9.5z':st.dir<0?'M13 1.5v13L2 8z':'M3 1.5v13L14 8z')}$('rev').setAttribute('aria-pressed',st.dir<0)}
 
@@ -408,13 +409,20 @@ function labels(poly){
 const PRE=[['Standard',0,0,0],['Columns',-90,0,0],['Rows',0,90,0],['Diagonal',-45,0,0],['Corner',-40,32,0],['Cone',0,0,0,1.5]].map(([name,yaw,tilt,roll,k=0])=>({name,k,e:{yaw,tilt,roll},q:fromE({yaw,tilt,roll})}));
 $('presets').innerHTML=PRE.map((p,i)=>`<button data-i="${i}">${p.name}</button>`).join('');
 $('presets').onclick=e=>{const b=e.target.closest('button');if(b)pre(+b.dataset.i)};
-const deg=v=>Math.round(v)+'°',ang=(id,name,k,lim)=>({id,name,min:-lim,max:lim,step:1,get:()=>st.e[k],show:deg,put:v=>{anim=null;st.e[k]=v;turn(fromE(st.e))}});
-const side=(id,name,i)=>({id,name,min:.03,max:3,step:.01,get:()=>extent()[i],show:v=>st.win?Math.round(v/half[0]*50)+'%':'Full',put:v=>{sheet();st.win=st.win.map((w,k)=>k===i?v:w);dirty=true}});
+const deg=v=>Math.round(v)+'°',ang=(id,name,k,lim)=>({id,name,min:-lim,max:lim,step:1,get:()=>st.e[k],show:deg,raw:v=>+v.toFixed(1),def(){this.put(0)},put:v=>{anim=null;st.e[k]=v;turn(fromE(st.e))}});
+const side=(id,name,i)=>({id,name,min:.03,max:3,step:.01,get:()=>extent()[i],show:v=>st.win?Math.round(v/half[0]*50)+'%':'Full',raw:v=>Math.round(v/half[0]*50),read:v=>v/50*half[0],
+  def(){if(!st.win)return;const full=[2*reach(B.u),2*reach(B.v)];st.win=st.win.map((w,k)=>k===i?full[k]:w);if(st.win.every((w,k)=>Math.abs(w-full[k])<1e-3))st.win=st.at=null;dirty=true},put:v=>{sheet();st.win=st.win.map((w,k)=>k===i?v:w);dirty=true}});
 const SL=[side('swide','Width',0),side('stall','Height',1),ang('syaw','Turn','yaw',180),ang('stilt','Tilt','tilt',90),ang('sroll','Roll','roll',180),
-  {id:'scone',name:'Cone',min:-4,max:4,step:.01,get:()=>st.k,show:v=>cone()?v.toFixed(2):'Flat',put:v=>{anim=null;const f=frac();st.k=Math.abs(v)<.06?0:v;setFrac(f)}},
-  {id:'sdepth',name:'Time depth',min:.2,max:4,step:.05,get:()=>st.depth,show:v=>v.toFixed(2)+'×',put:v=>{const f=frac();st.depth=v;sizeBox();setFrac(f)}}];
-$('sliders').innerHTML=SL.map(s=>`<label for="${s.id}">${s.name}</label><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.id==='sdepth'?s.step:'any'}"><output id="${s.id}o" for="${s.id}"></output>`).join('');
-for(const s of SL)$(s.id).oninput=e=>s.put(+e.target.value);
+  {id:'scone',name:'Cone',min:-4,max:4,step:.01,get:()=>st.k,show:v=>cone()?v.toFixed(2):'Flat',raw:v=>+v.toFixed(2),def(){this.put(0)},put:v=>{anim=null;const f=frac();st.k=Math.abs(v)<.06?0:v;setFrac(f)}},
+  {id:'sdepth',name:'Time depth',min:.2,max:4,step:.05,get:()=>st.depth,show:v=>v.toFixed(2)+'×',raw:v=>+v.toFixed(2),def(){this.put(1.6)},put:v=>{const f=frac();st.depth=v;sizeBox();setFrac(f)}}];
+$('sliders').innerHTML=SL.map(s=>`<label for="${s.id}">${s.name}</label><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.id==='sdepth'?s.step:'any'}"><input class="num" id="${s.id}o" type="text" inputmode="text" autocomplete="off" aria-label="${s.name}, type a value">`).join('');
+for(const s of SL){const bar=$(s.id),num=$(s.id+'o'),label=bar.previousElementSibling;let drop=false;
+  bar.oninput=()=>s.put(+bar.value);
+  num.onfocus=()=>{drop=false;num.value=s.raw(s.get());num.select()};
+  num.onkeydown=e=>{if(e.key==='Enter')num.blur();else if(e.key==='Escape'){drop=true;num.blur()}};
+  num.onblur=()=>{const t=num.value.trim().replace(',','.').replace('−','-'),v=parseFloat(t);dirty=true;
+    if(drop||t===String(s.raw(s.get())))return;if(/^(full|flat)$/i.test(t))s.def();else if(isFinite(v))s.put(clamp(s.read?s.read(v):v,s.min,s.max))};
+  for(const x of[bar,num,label]){x.title='Double-click for the default';x.ondblclick=()=>{drop=true;num.blur();s.def();dirty=true}}}
 let scrubbing=false;
 $('scrub').onpointerdown=()=>{scrubbing=true;anim=null};addEventListener('pointerup',()=>scrubbing=false);
 $('scrub').oninput=e=>setFrac(+e.target.value);
@@ -427,7 +435,7 @@ $('speed').onchange=e=>st.speed=+e.target.value;
 const ENDS={loop:['Loop','M11 1.500l2.500 2.500L11 6.500M2.500 7.500V6a2 2 0 0 1 2-2h9M5 14.500L2.500 12 5 9.500M13.500 8.500V10a2 2 0 0 1-2 2h-9'],bounce:['Back and forth','M1.500 3v10M14.500 3v10M4 8h8M6 6L4 8l2 2M10 6l2 2-2 2'],once:['Stop at the end','M2 8h9M8 5l3 3-3 3M14 3.500v9']};
 const ending=k=>{st.loop=ENDS[k]?k:'loop';const[n,d]=ENDS[st.loop],b=$('loop');b.title=b.ariaLabel='At the end: '+n;b.querySelector('path').setAttribute('d',d)};
 $('loop').onclick=()=>{const k=Object.keys(ENDS);ending(k[(k.indexOf(st.loop)+1)%3])};
-$('blend').onchange=()=>dirty=true;$('level').onclick=()=>goTo({...st.e,roll:0},st.k);
+$('blend').onchange=()=>dirty=true;
 if(!document.fullscreenEnabled)$('full').hidden=true;
 $('full').onclick=()=>$('slicev').requestFullscreen().catch(()=>say('Full screen is blocked here. Open the page in its own tab to use it.'));
 /* flying: held keys, eased so that starts and stops are soft */
@@ -446,7 +454,7 @@ function fly(dt){const h=k=>keys.has('Key'+k)?1:0,t=h('E')-h('Q'),want=[h('W')-h
   if(want[1]&&!st.at)st.at=aim();
   if(f||x){if(st.at)stand(add(add(here(),B.n,f*dt*.5),B.u,x*dt*.5));else{st.s=clamp(st.s+f*dt*.5,...lims());pivot=null;dirty=true}}}
 addEventListener('keydown',e=>{
-  if($('lib').open||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input[type=number],input[type=search],select'))return;const k=e.key,a=3*D;
+  if($('lib').open||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input[type=number],input[type=search],input[type=text],select'))return;const k=e.key,a=3*D;
   if(FLY.includes(e.code)){keys.add(e.code);anim=null;e.preventDefault();return}
   if(e.target.matches('input'))return;
   if(k===' '){if(e.target.matches('button'))return;toggle()}else if(k===','||k==='.')step(k==='.'?1:-1);
@@ -518,7 +526,7 @@ async function open(file,by){
   if(!file)return;credit(by);if(!gl)return;const j=++job;say('');st.playing=false;
   label=file.name;$('clip').hidden=true;progress(.01,'Reading '+label);
   try{await attach(file);if(j!==job)return;native=await findRate(j);if(j!==job)return;
-    $('cstart').value=0;$('cstart').max=vid.duration;$('clen').max=vid.duration;$('clen').value=tidy(Math.min(vid.duration,12));$('clip').hidden=false;
+    $('cstart').value=0;$('cstart').max=vid.duration;$('clen').max=vid.duration;$('clen').value=vid.duration;$('clip').hidden=false;
     goTo(PRE[0].e);st.speed=1;$('speed').value=1;await build()}
   catch(e){if(j!==job&&!$('clip').hidden)return;progress(1,label);say('This browser could not read that file. MP4 (H.264) and WebM usually work; converting it to one of those should fix it.')}}
 async function build(){
@@ -526,7 +534,7 @@ async function build(){
   const from=clamp(+$('cstart').value||0,0,Math.max(0,total-.2)),len=clamp(+$('clen').value||12,.2,total-from);$('cstart').value=tidy(from);
   const lim=gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);let[side,cap]=[[256,180],[448,480],[640,420]][$('detail').value],n,w,h;
   for(;;){const k=Math.min(1,side/Math.max(vid.videoWidth,vid.videoHeight));w=Math.max(2,Math.round(vid.videoWidth*k));h=Math.max(2,Math.round(vid.videoHeight*k));
-    n=clamp(Math.round(len*native),2,Math.min(cap,lim));if(shape(w,h,n,len))break;side=side*.75|0;cap=cap*.75|0;if(side<96){progress(1,label);return say('There is not enough graphics memory to hold this clip. Try a shorter length or Light detail.')}}
+    n=clamp(Math.round(len*native),2,Math.min(cap,lim));if(shape(w,h,n,len))break;side=side*.75|0;cap=cap*.75|0;if(side<96){progress(1,label);return say('There is not enough graphics memory to hold this video. Try a shorter one.')}}
   setFrac(0);bc.imageSmoothingQuality='high';
   const rate=n/len,have=new Uint8Array(n);let got=0;
   const grab=i=>{if(have[i])return;bc.drawImage(vid,0,0,w,h);put(i,buf);have[i]=1;got++;progress(Math.min(.999,got/n),`Loading ${label}: frame ${got} of ${n}`)};
