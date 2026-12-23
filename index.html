@@ -489,7 +489,7 @@ async function look(q,offset=0){const n=++ask,box=$('hits');if(!offset){box.text
   if(n!==ask)return;if(!offset)box.textContent='';box.querySelector('.more')?.remove();
   const list=(j.query?.pages||[]).map(readClip).filter(Boolean).sort((a,b)=>a.index-b.index);
   if(!q){const b=el('button',{className:'v'},el('img',{src:'thumb.jpg',alt:''}),el('b',{textContent:'Sunset timelapse'}),el('small',{textContent:'2:11, the clip this page opens with'}));b.onclick=()=>{$('lib').close();home()};box.append(b)}
-  for(const c of list){const b=el('button',{className:'v'},el('img',{src:c.thumb||'',alt:'',loading:'lazy'}),el('b',{textContent:c.title}),el('small',{textContent:`${clock(c.dur)}, ${c.author}, ${c.licence}`}));b.onclick=()=>take(c);box.append(b)}
+  for(const c of list){const b=el('button',{className:'v'},el('img',{src:c.thumb||'',alt:'',loading:'lazy',onerror:e=>e.target.removeAttribute('src')}),el('b',{textContent:c.title}),el('small',{textContent:`${clock(c.dur)}, ${c.author}, ${c.licence}`}));b.onclick=()=>take(c);box.append(b)}
   if(!list.length&&q&&!offset)box.append(el('p',{textContent:`No usable videos for “${q}”. Try a simpler word, in English if you can.`}));
   if(q&&j.continue?.gsroffset){const m=el('button',{className:'more',textContent:'Show more'});m.onclick=()=>{m.disabled=true;look(q,j.continue.gsroffset)};box.append(m)}}
 async function take(c){$('lib').close();const j=++job;st.playing=false;say('');progress(.01,'Fetching '+c.title);
