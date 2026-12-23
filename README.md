@@ -58,4 +58,4 @@ The whole video is loaded, but at most 480 frames of it, to fit in graphics memo
 
 ---
 
-<a href="https://claude.com"><img src="https://cdn.simpleicons.org/claudecode" width="18" height="21" align="texttop" alt="Claude Code"></a>&nbsp; Built with the help of Claude.
+<a href="https://claude.com"><img src="https://cdn.simpleicons.org/claudecode" width="18" height="23" align="texttop" alt="Claude Code"></a>&nbsp; Built with the help of Claude.
