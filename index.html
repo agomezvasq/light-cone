@@ -134,7 +134,7 @@ summary:hover,details[open]>summary{color:var(--ink)}
       <summary>Keys and mouse</summary>
       <dl>
         <dt>W S</dt><dd>Forward and back</dd><dt>A D</dt><dd>Sideways</dd><dt>Q E</dt><dd>Turn; hold Shift to roll</dd><dt>Arrows</dt><dd>Tilt and turn</dd>
-        <dt>Z X</dt><dd>Smaller and larger plane</dd><dt>C V</dt><dd>Taller and wider; hold Shift to reverse</dd><dt>Space</dt><dd>Play or pause</dd><dt>1 to 6</dt><dd>Presets; choose the same one again to reverse</dd>
+        <dt>Z X</dt><dd>Smaller and larger plane</dd><dt>C V</dt><dd>Taller and wider; hold Shift to reverse</dd><dt>Space</dt><dd>Play or pause</dd><dt>1 to 6</dt><dd>Presets; choose the same one again to reverse, or for the next diagonal or corner</dd>
         <dt>Slice</dt><dd>Drag to tilt, scroll to travel, double-click to reset</dd><dt>Block</dt><dd>Drag either end of the arrow to tilt, the cut face to push, anywhere else to look around</dd>
       </dl>
     </details>
@@ -240,14 +240,21 @@ function steer(yaw,tilt,roll=0){const e=st.e;e.yaw=wrap(e.yaw+yaw/D);e.tilt=clam
 function face(n){const e=st.e,flat=Math.hypot(n[0],n[2]),yaw=Math.atan2(n[0],n[2])/D;
   if(flat<.02||(Math.abs(e.tilt)>60&&Math.abs(wrap(yaw-e.yaw))>90))e.tilt=e.tilt<0?-90:90;else{e.yaw=yaw;e.tilt=Math.asin(clamp(-n[1],-1,1))/D}
   turn(fromE(e))}
-function goTo(e,k=0){anim=null;going=-1;const from=here();if(!st.win)st.at=null;const k0=st.k,to=k?[0,0,clamp(st.s,.1*half[2],.4*half[2])]:from,a={...st.e},d={yaw:wrap(e.yaw-a.yaw),tilt:e.tilt-a.tilt,roll:wrap(e.roll-a.roll)};
+function goTo(e,k=0,s=k?clamp(st.s,.1*half[2],.4*half[2]):null){anim=null;goal=null;const from=here();if(!st.win)st.at=null;const k0=st.k,to=s===null||!k&&st.at?from:rot(fromE({...e,roll:e.roll||0}),[0,0,s]),a={...st.e},d={yaw:wrap(e.yaw-a.yaw),tilt:e.tilt-a.tilt,roll:wrap(e.roll-a.roll)};
   const t0=performance.now();const go=z=>{st.k=k0+(k-k0)*z;pivot=add(from,add(to,from,-1),z);for(const k in d)st.e[k]=z<1?a[k]+d[k]*z:e[k];turn(fromE(st.e))};
-  if(still)return go(1);anim=t=>{const k=clamp((t-t0)/550,0,1);go(k*k*(3-2*k));if(k===1)anim=null}}
-/* choosing the preset you are already in (or on the way to) reverses the direction */
-let going=-1;
-function there(i){const p=PRE[i];return anim&&going===i||Math.abs(st.q.reduce((s,v,j)=>s+v*p.q[j],0))>.99999&&Math.abs(st.k-p.k)<.002&&(i>0||!(st.win||st.at))}
-function pre(i){if(there(i)){st.dir*=-1;dirty=true;return}i?goTo(PRE[i].e,PRE[i].k):reset();going=i}
-function reset(){st.win=st.at=null;goTo(PRE[0].e)}
+  if(still)go(1);else anim=t=>{const k=clamp((t-t0)/550,0,1);go(k*k*(3-2*k));if(k===1)anim=null};return s}
+/* choosing the preset you are already in (or on the way to) moves it on: Diagonal goes round the block's four upright edges and Corner round its eight corners,
+   one neighbour at a time and equally deep from each; Cone swaps past and future; the others reverse. goal is where a running move will end */
+let goal=null;
+const same=q=>Math.abs(st.q.reduce((s,v,j)=>s+v*q[j],0))>.99999;
+function where(i){if(anim&&goal?.i===i)return goal;const p=PRE[i],t=p.turns.find(t=>same(t.q));
+  return t&&Math.abs(Math.abs(st.k)-p.k)<.002&&(i||!(st.win||st.at))?{e:t.e,k:st.k,s:st.s}:null}
+function pre(i){const p=PRE[i],w=where(i);
+  if(!w){const s=i?goTo(p.e,p.k):reset();goal={i,e:p.e,k:p.k,s}}
+  else if(p.k){st.dir*=-1;const s=goTo(w.e,-w.k,-w.s);goal={i,e:w.e,k:-w.k,s}}
+  else if(p.turns.length>1){const j=p.turns.findIndex(t=>t.e.yaw===w.e.yaw&&t.e.tilt===w.e.tilt&&t.dir===st.dir),n=p.turns[(j+1)%p.turns.length],s=(w.s??st.s)*st.dir*n.dir;st.dir=n.dir;goTo(n.e,0,s);goal={i,e:n.e,k:0,s}}
+  else{st.dir*=-1;dirty=true}}
+function reset(){st.win=st.at=null;return goTo(PRE[0].e)}
 
 /* ---------- GL: one offscreen context holds the volume and paints both views ---------- */
 const glc=document.createElement('canvas'),gl=glc.getContext('webgl2',{alpha:true,antialias:false});
@@ -405,11 +412,13 @@ function labels(poly){
   set($('where'),!t.length?'Outside the block':b-a<.05?`${a.toFixed(1)} s`:`${a.toFixed(1)} to ${b.toFixed(1)} s`);
   const past=frac();$('scrub').style.setProperty('--p',past);$('scrub').classList.toggle('back',st.dir<0);if(document.activeElement!==$('scrub')||!scrubbing)$('scrub').value=past;
   for(const s of SL){const v=s.get();if(+$(s.id).value!==v)$(s.id).value=v;const o=$(s.id+'o'),t=s.show(v);if(document.activeElement!==o&&o.value!==t)o.value=t}
-  for(const b of $('presets').children){const p=PRE[b.dataset.i],d=Math.abs(st.q.reduce((s,v,i)=>s+v*p.q[i],0));b.setAttribute('aria-pressed',d>.99999&&Math.sign(p.k)===(cone()?Math.sign(st.k):0))}
+  for(const b of $('presets').children){const p=PRE[b.dataset.i];b.setAttribute('aria-pressed',!!p.k===cone()&&p.turns.some(t=>same(t.q)))}
   const act=st.playing?'Pause':st.dir<0?'Play backwards':'Play';if($('play').ariaLabel!==act){$('play').ariaLabel=act;$('play').querySelector('path').setAttribute('d',st.playing?'M3 1.5h3.5v13H3zM9.5 1.5H13v13H9.5z':st.dir<0?'M13 1.5v13L2 8z':'M3 1.5v13L14 8z')}$('rev').setAttribute('aria-pressed',st.dir<0)}
 
 /* ---------- controls ---------- */
-const PRE=[['Standard',0,0,0],['Columns',-90,0,0],['Rows',0,90,0],['Diagonal',-45,0,0],['Corner',-40,32,0],['Cone',0,0,0,1.5]].map(([name,yaw,tilt,roll,k=0])=>({name,k,e:{yaw,tilt,roll},q:fromE({yaw,tilt,roll})}));
+/* each preset: name, cone, then its directions as yaw, tilt and which way it plays. Seen from behind the picture would be mirrored, so the far directions are the near planes played in reverse */
+const PRE=[['Standard',0,[0,0]],['Columns',0,[-90,0]],['Rows',0,[0,90]],['Diagonal',0,[-45,0,1],[45,0,1],[-45,0,-1],[45,0,-1]],
+  ['Corner',0,[-40,32,1],[40,32,1],[40,-32,1],[-40,-32,1],[40,32,-1],[-40,32,-1],[-40,-32,-1],[40,-32,-1]],['Cone',1.5,[0,0]]].map(([name,k,...t])=>{const turns=t.map(([yaw,tilt,dir])=>{const e={yaw,tilt,roll:0};return{e,dir,q:fromE(e)}});return{name,k,turns,e:turns[0].e}});
 $('presets').innerHTML=PRE.map((p,i)=>`<button data-i="${i}">${p.name}</button>`).join('');
 $('presets').onclick=e=>{const b=e.target.closest('button');if(b)pre(+b.dataset.i)};
 const deg=v=>Math.round(v)+'°',ang=(id,name,k,lim)=>({id,name,min:-lim,max:lim,step:1,get:()=>st.e[k],show:deg,raw:v=>+v.toFixed(1),def(){this.put(0)},put:v=>{anim=null;st.e[k]=v;turn(fromE(st.e))}});

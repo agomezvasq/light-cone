@@ -32,7 +32,7 @@ Use **Free videos** to search [Wikimedia Commons](https://commons.wikimedia.org)
 | C / V | Taller / wider plane (hold Shift to reverse) |
 | Space | Play or pause |
 | , / . | Step back / forward |
-| 1 to 6 | Presets: Standard, Columns, Rows, Diagonal, Corner, Cone. Choose the same one again to reverse the direction |
+| 1 to 6 | Presets: Standard, Columns, Rows, Diagonal, Corner, Cone. Choose the same one again to reverse it; Diagonal steps through its four directions, Corner through its eight, and Cone turns inside out |
 | Drag the slice | Tilt the plane |
 | Scroll on the slice | Move along the normal |
 | Adjust | Drag a slider or type its number; double-click a row for the default |
