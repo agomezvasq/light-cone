@@ -188,8 +188,8 @@ const vol={w:16,h:9,n:1,dur:131.9};
 let half=[.5,.28,.6],B,pivot=null,anim=null,dirty=true,recorder=null;
 const basis=()=>{B={u:rot(st.q,[1,0,0]),v:rot(st.q,[0,1,0]),n:rot(st.q,[0,0,1])}};
 const reach=a=>Math.abs(a[0])*half[0]+Math.abs(a[1])*half[1]+Math.abs(a[2])*half[2];
-/* the cone: the cut falls back along the normal by st.k for every step away from its tip, as light from further away left earlier. st.k = 0 is the flat plane */
-const cone=()=>st.k>.002,tip=()=>st.at||[0,0];
+/* the cone: the cut falls back along the normal by st.k for every step away from its tip, as light from further away left earlier. st.k = 0 is the flat plane, and below 0 the cone opens the other way, into the future */
+const cone=()=>Math.abs(st.k)>.002,tip=()=>st.at||[0,0];
 const depthAt=p=>{const a=tip();return dot(B.n,p)+(cone()?st.k*Math.hypot(dot(B.u,p)-a[0],dot(B.v,p)-a[1]):0)};
 const surf=(a,b)=>{const t=tip();return add(add(B.n.map(c=>c*(st.s-st.k*Math.hypot(a-t[0],b-t[1]))),B.u,a),B.v,b)};
 /* st.win is the plane's own [width, height] in block units; null means wide enough for the whole slice */
@@ -204,7 +204,7 @@ let fitted='';
 function settle(dt){const key=st.q+'|'+half+cone();if(key!==fitted){fitted=key;refit()}const to=st.win||st.fit;if(!shown||still){if(!shown||shown.some((v,i)=>v!==to[i])){shown=[...to];dirty=true}return}
   const k=1-Math.exp(-dt*14);if(shown.some((v,i)=>v!==to[i])){shown=shown.map((v,i)=>Math.abs(to[i]/v-1)<.001?to[i]:v*(to[i]/v)**k);dirty=true}}
 /* first and last positions along the normal where the plane still touches the block */
-function lims(){const R=reach(B.n);if(cone())return[-R,Math.max(...C.map((_,i)=>depthAt(corner(i))))];if(!st.win)return[-R,R];let lo=1e9,hi=-1e9;const a=st.at||[0,0];
+function lims(){const R=reach(B.n);if(cone()){const g=C.map((_,i)=>depthAt(corner(i)));return st.k>0?[-R,Math.max(...g)]:[Math.min(...g),R]}if(!st.win)return[-R,R];let lo=1e9,hi=-1e9;const a=st.at||[0,0];
   for(let i=-3;i<4;i++)for(let j=-3;j<4;j++){const o=add(B.u.map(c=>c*(a[0]+i/6*st.win[0])),B.v,a[1]+j/6*st.win[1]);let t0=-1e9,t1=1e9;
     for(let k=0;k<3;k++){if(Math.abs(B.n[k])<1e-6){if(Math.abs(o[k])>half[k]+1e-9)t0=1e9;continue}const p=(-half[k]-o[k])/B.n[k],q=(half[k]-o[k])/B.n[k];t0=Math.max(t0,Math.min(p,q));t1=Math.min(t1,Math.max(p,q))}
     if(t0<t1){lo=Math.min(lo,t0);hi=Math.max(hi,t1)}}
@@ -262,11 +262,11 @@ block:head+`uniform vec3 eye,R,Dn,F,u,v;uniform float tf;uniform vec2 win;
 void main(){vec2 q=(px()-.5*res)/(.5*res.y)*tf;vec3 d=F+R*q.x+Dn*q.y;
  vec3 iv=1./(d+vec3(1e-9)),a=(-hf-eye)*iv,b=(hf-eye)*iv,lo=min(a,b),hi=max(a,b);
  float t0=max(lo.x,max(lo.y,lo.z)),t1=min(hi.x,min(hi.y,hi.z));
- float tp,t,h=dot(n,eye)-s,e=dot(n,d);bool cone=k>.002;
+ float tp,t,h=dot(n,eye)-s,e=dot(n,d);bool cone=abs(k)>.002;
  if(!cone){float q=e*sign(h);if(q>=0.){o=vec4(0.);return;}tp=abs(h)/-q;t=max(t0,tp);if(t>=t1){o=vec4(0.);return;}}
- else{vec2 w0=vec2(dot(u,eye),dot(v,eye))-at,w1=vec2(dot(u,d),dot(v,d));float a=k*k*dot(w1,w1)-e*e,b=k*k*dot(w0,w1)-h*e,c=k*k*dot(w0,w0)-h*h,q=b*b-a*c,r1=1e9,r2=1e9;
+ else{float sg=sign(k),m=abs(k);h*=sg;e*=sg;vec2 w0=vec2(dot(u,eye),dot(v,eye))-at,w1=vec2(dot(u,d),dot(v,d));float a=m*m*dot(w1,w1)-e*e,b=m*m*dot(w0,w1)-h*e,c=m*m*dot(w0,w0)-h*h,q=b*b-a*c,r1=1e9,r2=1e9;
   if(q>=0.){q=sqrt(q);float x=abs(a)<1e-6?-c/(2.*b):(-b-q)/a,y=abs(a)<1e-6?-1.:(-b+q)/a;if(x<=0.||h+e*x>0.)x=1e9;if(y<=0.||h+e*y>0.)y=1e9;r1=min(x,y);r2=max(x,y);}
-  bool in0=h+k*length(w0)<=0.;float lo=in0?-1.:r1,hi=in0?r1:r2;
+  bool in0=h+m*length(w0)<=0.;float lo=in0?-1.:r1,hi=in0?r1:r2;
   if(h>0.){tp=lo;t=max(t0,lo);if(t>=min(t1,hi)){o=vec4(0.);return;}}
   else if(t0<min(t1,lo)-1e-4){tp=-1.;t=t0;}else{tp=hi;t=max(t0,hi);if(t>=t1){o=vec4(0.);return;}}}
  vec4 c=look(clamp(eye+d*t,-hf,hf));float sh=tp>=t0?1.:(t0==lo.y?.86:t0==lo.x?.55:.7);
@@ -307,7 +307,7 @@ let cam,view=1,ends=[];
 /* what is left of the block after the near side is cut away: does a ray from p to q cross it? */
 function cast(p,d,t0,t1){for(let i=0;i<3;i++){if(Math.abs(d[i])<1e-9){if(Math.abs(p[i])>half[i])return null;continue}
     const a=(-half[i]-p[i])/d[i],b=(half[i]-p[i])/d[i];t0=Math.max(t0,Math.min(a,b));t1=Math.min(t1,Math.max(a,b))}
-  if(cone()){const keep=dot(B.n,cam.eye)>st.s,k=st.k,a0=tip(),x=dot(B.u,p)-a0[0],y=dot(B.v,p)-a0[1],dx=dot(B.u,d),dy=dot(B.v,d),h=dot(B.n,p)-st.s,e=dot(B.n,d);
+  if(cone()){const sg=Math.sign(st.k),keep=sg*(dot(B.n,cam.eye)-st.s)>0,k=Math.abs(st.k),a0=tip(),x=dot(B.u,p)-a0[0],y=dot(B.v,p)-a0[1],dx=dot(B.u,d),dy=dot(B.v,d),h=sg*(dot(B.n,p)-st.s),e=sg*dot(B.n,d);
     const a=k*k*(dx*dx+dy*dy)-e*e,b=k*k*(x*dx+y*dy)-h*e,c=k*k*(x*x+y*y)-h*h,q=b*b-a*c,ok=t=>isFinite(t)&&h+e*t<=1e-9,g=t=>h+e*t+k*Math.hypot(x+dx*t,y+dy*t)<=0;
     const rt=(q<0?[]:Math.abs(a)<1e-9?[-c/(2*b)]:[(-b-Math.sqrt(q))/a,(-b+Math.sqrt(q))/a]).filter(ok).sort((m,n)=>m-n);let lo=1e9,hi=1e9;
     if(rt.length===2)[lo,hi]=rt;else if(rt.length===1)g(rt[0]-1e-3)?(lo=-1e9,hi=rt[0]):(lo=rt[0]);else if(g(0))lo=-1e9;
@@ -339,7 +339,7 @@ function bezel(poly){const T=.013,rise=.9,k=dot(B.n,cam.f)<0?1:-1,face=B.n.map(v
 function crater(){const N=96,T=.013,inside=p=>p.every((v,i)=>Math.abs(v)<=half[i]+1e-6),t=tip(),
     skin=(a,b)=>{const x=a-t[0],y=b-t[1],l=Math.hypot(x,y)||1,k=dot(B.n,cam.eye)>st.s?1:-1;return norm(add(add(B.n,B.u,st.k*x/l),B.v,st.k*y/l)).map(v=>v*k)};
   bx.lineWidth=dpr();
-  for(let j=1;j<9;j++){const R=j*.2/st.k;for(let i=0;i<N;i++){const f=i=>{const w=i/N*Math.PI*2;return surf(t[0]+Math.cos(w)*R,t[1]+Math.sin(w)*R)},p=f(i),q=f(i+1);if(!inside(p)||!inside(q))continue;const m=add(p,q).map(v=>v/2);if(cast(m,add(cam.eye,m,-1),4e-3,1))continue;
+  for(let j=1;j<9;j++){const R=j*.2/Math.abs(st.k);for(let i=0;i<N;i++){const f=i=>{const w=i/N*Math.PI*2;return surf(t[0]+Math.cos(w)*R,t[1]+Math.sin(w)*R)},p=f(i),q=f(i+1);if(!inside(p)||!inside(q))continue;const m=add(p,q).map(v=>v/2);if(cast(m,add(cam.eye,m,-1),4e-3,1))continue;
     bx.strokeStyle='rgba(255,255,255,.3)';bx.beginPath();bx.moveTo(...cam.P(p));bx.lineTo(...cam.P(q));bx.stroke()}}
   const strip=[[],[]],o=surf(...t);
   if(st.win){const[w,h]=st.win.map(v=>v/2);for(let i=0;i<=N;i++){const z=i%N/N*4,f=z%1*2-1,[a,b]=[[f,-1],[1,f],[-f,1],[-1,-f]][z|0],x=t[0]+a*w,y=t[1]+b*h;strip[0].push({p:surf(x,y),d:norm(add(surf(t[0]+a*w*.95,t[1]+b*h*.95),surf(x,y),-1)),n:skin(x,y)})}}
@@ -350,12 +350,12 @@ function crater(){const N=96,T=.013,inside=p=>p.every((v,i)=>Math.abs(v)<=half[i
     const pt=(e,z,up=0)=>add(add(e.p,e.d,z),e.n,up),A=[pt(a,-T),pt(a,0,T*.6),pt(a,T)],Z=[pt(b,-T),pt(b,0,T*.6),pt(b,T)];
     glass.facet([A[0],Z[0],Z[1],A[1]],norm(add(a.n,a.d,-.9)),16);glass.facet([A[1],Z[1],Z[2],A[2]],norm(add(a.n,a.d,.9)),16)}}
 /* the normal: a six-sided crystal turned from one outline, drawn far facets first */
-function arrow(c,n,L){const S=6,line=[[-L,.0065],[L-.055,.0065],[L-.035,.03],[L+.07,0]],e1=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),e2=cross(n,e1);
+function arrow(c,n,L){const S=6,line=[[-L,.0115],[L-.06,.0115],[L-.035,.04],[L+.08,0]],e1=norm(cross(n,Math.abs(n[1])<.9?[0,1,0]:[1,0,0])),e2=cross(n,e1);
   const at=(k,i)=>{const[z,w]=line[k],a=(i+.5)/S*Math.PI*2;return add(add(add(c,n,z),e1,Math.cos(a)*w),e2,Math.sin(a)*w)},list=[];
   for(let k=0;k<line.length-1;k++)for(let i=0;i<S;i++){const a=(i+1)/S*Math.PI*2,out=add(e1.map(v=>v*Math.cos(a)),e2,Math.sin(a)),dz=line[k+1][0]-line[k][0],dw=line[k+1][1]-line[k][1],N=norm(add(out.map(v=>v*dz),n,-dw));
     const pts=[at(k,i),at(k+1,i),at(k+1,i+1),at(k,i+1)].filter((p,j,l)=>Math.hypot(...add(p,l[(j+1)%4],-1))>1e-6),m=mean(pts),front=dot(N,add(cam.eye,m,-1))>0;if(front)list.push({pts,N,d:Math.hypot(...add(cam.eye,m,-1))})}
-  list.sort((a,b)=>b.d-a.d);const ball=add(c,n,-L),near=dot(n,cam.f)>0;if(!near)orb(ball,.018);
-  for(const f of list)glass.shade(f.pts.map(cam.P),2.4);for(const f of list)glass.facet(f.pts,f.N,30);if(near)orb(ball,.018)}
+  list.sort((a,b)=>b.d-a.d);const ball=add(c,n,-L),near=dot(n,cam.f)>0;if(!near)orb(ball,.02);
+  for(const f of list)glass.shade(f.pts.map(cam.P),2.4);for(const f of list)glass.facet(f.pts,f.N,30);if(near)orb(ball,.02)}
 /* a glass sphere: like a real one, it shows the scene behind it small and upside down */
 function orb(c,size){const r=dpr(),[x,y]=cam.P(c),e=cam.P(add(c,cam.R,size)),R=Math.hypot(e[0]-x,e[1]-y),ring=(q,a,b)=>{const g=bx.createRadialGradient(x+a*R,y+b*R,0,x,y,R);for(const[k,v]of q)g.addColorStop(k,v);bx.fillStyle=g;bx.fillRect(x-R,y-R,2*R,2*R)};
   bx.save();bx.beginPath();bx.arc(x,y,R+1.2*r,0,7);bx.fillStyle='rgba(0,0,0,.4)';bx.fill();bx.beginPath();bx.arc(x,y,R,0,7);bx.save();bx.clip();bx.fillStyle='#000';bx.fill();
@@ -394,14 +394,14 @@ const flow=(v,a,b)=>v*v<.02?'':v>0?a:b;
 const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
 function labels(poly){
   if(cone()){const e=extent(),t0=tip(),m=st.win?t0:[0,0];poly=[];for(let i=0;i<=16;i++)for(let j=0;j<=16;j++){const q=surf(m[0]+(i/16-.5)*e[0],m[1]+(j/16-.5)*e[1]);if(q.every((v,i)=>Math.abs(v)<=half[i]+1e-6))poly.push(q)}}
-  const way=cone()&&Math.abs(B.n[2])>.9?(B.n[2]>0?'centre later, edges earlier':'centre earlier, edges later'):flow(B.u[2],'→','←')+' '+flow(B.v[2],'↓','↑');set($('axes'),way.trim()&&(/[a-z]/.test(way)?way:'Time '+way.trim()));
+  const way=cone()&&Math.abs(B.n[2])>.9?(B.n[2]*st.k>0?'centre later, edges earlier':'centre earlier, edges later'):flow(B.u[2],'→','←')+' '+flow(B.v[2],'↓','↑');set($('axes'),way.trim()&&(/[a-z]/.test(way)?way:'Time '+way.trim()));
   if(st.win&&!cone())for(const[ax,i,k]of[[B.u,0,1],[B.u,0,-1],[B.v,1,1],[B.v,1,-1]]){const f=p=>k*(dot(ax,p)-st.at[i])-st.win[i]/2,out=[];
     poly.forEach((p,j)=>{const q=poly[(j+1)%poly.length],a=f(p),b=f(q);if(a<=0)out.push(p);if(a*b<0)out.push(add(p,add(q,p,-1),a/(a-b)))});poly=out}
   const t=poly.map(p=>(p[2]/half[2]+1)/2*vol.dur),a=Math.min(...t),b=Math.max(...t);
   set($('where'),!t.length?'Outside the block':b-a<.05?`${a.toFixed(1)} s`:`${a.toFixed(1)} to ${b.toFixed(1)} s`);
   const past=frac();$('scrub').style.setProperty('--p',past);if(document.activeElement!==$('scrub')||!scrubbing)$('scrub').value=past;
   for(const s of SL){const v=s.get();if(+$(s.id).value!==v)$(s.id).value=v;set($(s.id+'o'),s.show(v))}
-  for(const b of $('presets').children){const p=PRE[b.dataset.i],d=Math.abs(st.q.reduce((s,v,i)=>s+v*p.q[i],0));b.setAttribute('aria-pressed',d>.99999&&(p.k>0)===cone())}
+  for(const b of $('presets').children){const p=PRE[b.dataset.i],d=Math.abs(st.q.reduce((s,v,i)=>s+v*p.q[i],0));b.setAttribute('aria-pressed',d>.99999&&Math.sign(p.k)===(cone()?Math.sign(st.k):0))}
   const act=st.playing?'Pause':st.dir<0?'Play backwards':'Play';if($('play').ariaLabel!==act){$('play').ariaLabel=act;$('play').querySelector('path').setAttribute('d',st.playing?'M3 1.5h3.5v13H3zM9.5 1.5H13v13H9.5z':st.dir<0?'M13 1.5v13L2 8z':'M3 1.5v13L14 8z')}$('rev').setAttribute('aria-pressed',st.dir<0)}
 
 /* ---------- controls ---------- */
@@ -411,7 +411,7 @@ $('presets').onclick=e=>{const b=e.target.closest('button');if(b)pre(+b.dataset.
 const deg=v=>Math.round(v)+'°',ang=(id,name,k,lim)=>({id,name,min:-lim,max:lim,step:1,get:()=>st.e[k],show:deg,put:v=>{anim=null;st.e[k]=v;turn(fromE(st.e))}});
 const side=(id,name,i)=>({id,name,min:.03,max:3,step:.01,get:()=>extent()[i],show:v=>st.win?Math.round(v/half[0]*50)+'%':'Full',put:v=>{sheet();st.win=st.win.map((w,k)=>k===i?v:w);dirty=true}});
 const SL=[side('swide','Width',0),side('stall','Height',1),ang('syaw','Turn','yaw',180),ang('stilt','Tilt','tilt',90),ang('sroll','Roll','roll',180),
-  {id:'scone',name:'Cone',min:0,max:4,step:.01,get:()=>st.k,show:v=>cone()?v.toFixed(2):'Flat',put:v=>{anim=null;const f=frac();st.k=v;setFrac(f)}},
+  {id:'scone',name:'Cone',min:-4,max:4,step:.01,get:()=>st.k,show:v=>cone()?v.toFixed(2):'Flat',put:v=>{anim=null;const f=frac();st.k=Math.abs(v)<.06?0:v;setFrac(f)}},
   {id:'sdepth',name:'Time depth',min:.2,max:4,step:.05,get:()=>st.depth,show:v=>v.toFixed(2)+'×',put:v=>{const f=frac();st.depth=v;sizeBox();setFrac(f)}}];
 $('sliders').innerHTML=SL.map(s=>`<label for="${s.id}">${s.name}</label><input type="range" id="${s.id}" min="${s.min}" max="${s.max}" step="${s.id==='sdepth'?s.step:'any'}"><output id="${s.id}o" for="${s.id}"></output>`).join('');
 for(const s of SL)$(s.id).oninput=e=>s.put(+e.target.value);

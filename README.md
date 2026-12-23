@@ -41,7 +41,7 @@ Use **Free videos** to search [Wikimedia Commons](https://commons.wikimedia.org)
 
 - Frames are drawn to a canvas and uploaded as layers of one WebGL 3D texture.
 - The slice view maps each pixel to a point on the plane, `p = u·x + v·y + n·s`, and samples the texture there.
-- **Cone** bends the plane into a light cone: `n·(s − k·r)`, where `r` is the distance from the cone's tip. The centre of the picture is the latest moment and the edges are earlier, the way light from further away left longer ago.
+- **Cone** bends the plane into a light cone: `n·(s − k·r)`, where `r` is the distance from the cone's tip. The centre of the picture is the latest moment and the edges are earlier, the way light from further away left longer ago. A negative cone opens the other way: the centre is the earliest moment and the edges are later.
 - The block view casts one ray per pixel against the box, cut by the plane or the cone.
 - The plane turns, then tilts, then rolls. Turning and tilting never add roll, so level lines in the video stay level. It turns around the point where you are standing.
 
