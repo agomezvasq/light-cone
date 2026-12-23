@@ -52,6 +52,10 @@ The whole video is loaded, but at most 480 frames of it, to fit in graphics memo
 
 - `index.html`: the whole app
 - `f1.jpg` to `f8.jpg`: 480 frames of the sample clip, for a fast first view
-- `sunset.mp4`: the full sample clip, fetched when you load another range
+- `sunset.mp4`: the full sample clip, for the start and length controls, which are hidden for now
 - `thumb.jpg`: the sample clip's picture in the free videos list
 - `card.jpg`: the picture shown when the link is shared
+
+---
+
+Built with the help of Claude
