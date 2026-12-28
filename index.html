@@ -657,7 +657,7 @@ function mini(t){const keep={...st},main=[B,cam,bx],W=$('mini').width=$('mini').
   $('mini').style.marginLeft=-Math.min(...spread().map(p=>p[0]))/dpr()+'px';
   bx.lineCap=bx.lineJoin='round';cutaway(W,W,getComputedStyle($('mini')).color,[99,99],[0,0]);
   Object.assign(st,keep);[B,cam,bx]=main}
-function facts(){set($('fvideo'),`${label}, ${tidy(vol.dur)} seconds`);set($('fblock'),`${vol.n} frames of ${vol.w}\u00a0×\u00a0${vol.h} pixels`)}
+function facts(){for(const f of['fvideo','fblock'])$(f).hidden=$(f).previousElementSibling.hidden=!tex;$('mini').hidden=!tex;if(!tex)return;set($('fvideo'),`${label}, ${tidy(vol.dur)} seconds`);set($('fblock'),`${vol.n} frames of ${vol.w}\u00a0×\u00a0${vol.h} pixels`)}
 $('ffree').hidden=$('ffree').nextElementSibling.hidden=$('free').hidden;
 $('info').onclick=()=>{keys.clear();facts();if(tex)mini(0);$('about').showModal();$('about').scrollTop=0};
 $('aboutx').onclick=()=>$('about').close();
