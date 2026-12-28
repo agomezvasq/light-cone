@@ -10,7 +10,7 @@
 <meta property="og:image" content="https://agomezvasq.github.io/light-cone/card.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#000;--ink:#fff;--mute:#8f8f8f;--line:#2b2b2b;--claude-color:#fff;--claude-background:#000}
 *{box-sizing:border-box;min-width:0}
@@ -46,13 +46,14 @@ claude-header{flex:none}
 #bar{height:1px;background:var(--line);flex:none}
 #bar i{display:block;height:100%;width:0;background:var(--ink)}
 #msg{margin:0;padding:10px 20px;background:var(--ink);color:#000}
-@media(max-width:600px){.head{flex-wrap:wrap;padding-inline:16px}.head h1{flex:1}.head p{order:3;flex:1 0 100%}}
+@media(max-width:600px){.head{flex-wrap:wrap;gap:0 14px;padding-inline:16px}.head h1{flex:1;white-space:nowrap}.head p{order:3;flex:1 0 100%}}
 </style>
 <claude-header><div class="head">
   <h1>Light cone</h1>
   <p id="name" aria-live="polite">Loading Sunset timelapse</p>
   <button id="free" hidden>Free videos</button>
   <button id="open">Open video</button>
+  <button id="info" aria-haspopup="dialog">About</button>
   <input id="file" type="file" accept="video/*" hidden>
 </div></claude-header>
 <div id="bar" hidden><i></i></div>
@@ -167,10 +168,50 @@ summary:hover,details[open]>summary{color:var(--ink)}
   <div id="hits" aria-live="polite"></div>
 </dialog>
 
+<style>
+/* About: sentence case and its own sizes, shared with the other projects; colours, type and square corners are this one's */
+#about{--soft:color-mix(in srgb,var(--ink) 12%,var(--bg));width:min(660px,calc(100vw - 28px));max-width:none;max-height:calc(100dvh - 70px);margin:auto;padding:0;border:0;border-radius:0;box-shadow:0 0 0 1px var(--line);background:var(--bg);color:var(--ink);overflow:hidden auto;overscroll-behavior:contain;text-transform:none;letter-spacing:normal}
+#about::backdrop{background:#000c}
+#about[open]{animation:about .42s cubic-bezier(.2,.9,.3,1)}#about[open]::backdrop{animation:dim .42s ease-out}
+@keyframes about{from{opacity:0;transform:translateY(14px) scale(.94)}}@keyframes dim{from{opacity:0}}
+#about>div{position:relative;padding:32px 40px 30px;text-align:left}
+#aboutx{position:absolute;top:18px;right:18px;width:38px;height:38px;display:grid;place-items:center;color:var(--ink)}#aboutx:hover{background:var(--soft)}#aboutx:focus-visible{outline-offset:0}
+#about header{display:flex;flex-wrap:wrap;align-items:center;gap:34px}
+#mini{display:block;flex:none;width:200px;height:200px}
+#about h2{margin:0;font-size:64px;font-weight:600;line-height:1;letter-spacing:-.05em}
+#about header p{margin:8px 0 0;font-size:17px;color:var(--mute)}
+#about dl{grid-template-columns:max-content minmax(0,1fr);gap:0 28px;margin:22px 0 0;font-size:16px;line-height:1.35}
+#about dt,#about dd{padding:8px 0;border-top:1px solid var(--line);color:var(--mute)}
+#about dd{color:var(--ink);font-weight:500;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#how{margin:20px 0 0;padding:18px 20px;border-radius:20px;background:var(--soft);font-size:16px;line-height:1.5}
+.pills{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.pills>*{height:44px;padding:0 20px;border-radius:22px;font-size:16px;font-weight:600;line-height:44px;white-space:nowrap;text-decoration:none;color:var(--ink);background:var(--soft)}
+.pills>:first-child{color:var(--bg);background:var(--ink)}
+#by{margin:22px 0 0;font-size:15px;color:var(--mute)}#by a{color:var(--ink);font-weight:600;text-decoration:underline 1px;text-underline-offset:3px}
+</style>
+<dialog id="about" aria-labelledby="aboutt"><div>
+  <button id="aboutx" aria-label="Close" autofocus><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
+  <header>
+    <canvas id="mini" role="img" aria-label="The video as a glass block, cut by a cone"></canvas>
+    <div><h2 id="aboutt">Light cone</h2><p>Version 1.0</p></div>
+  </header>
+  <dl>
+    <dt>Video</dt><dd id="fvideo"></dd>
+    <dt>Block</dt><dd id="fblock"></dd>
+    <dt>Made with</dt><dd>JavaScript and WebGL 2, no libraries</dd>
+    <dt>Size</dt><dd>One HTML file, 69 KB</dd>
+    <dt id="ffree">Free videos</dt><dd>Wikimedia Commons</dd>
+    <dt>Last update</dt><dd>2026/12/28</dd>
+  </dl>
+  <p id="how" hidden>The frames of a video are stacked into a solid block of width, height and time. The picture you see is a cut through that block. A flat cut straight across is normal playback. Tilt it, and each part of the picture comes from a different moment. The cone does this in rings around the centre.</p>
+  <div class="pills"><button id="howb" aria-expanded="false" aria-controls="how">How it works</button><a href="https://github.com/agomezvasq/light-cone" target="_blank" rel="noopener">View the code</a></div>
+  <p id="by">A video is a block of time, and you choose the cut. By <a href="https://byandr.es" target="_blank" rel="noopener">Andrés Gómez</a>.</p>
+</div></dialog>
+
 <script>
 {
 const $=i=>document.getElementById(i),D=Math.PI/180;
-const slice=$('slice'),block=$('block'),sx=slice.getContext('2d',{alpha:false}),bx=block.getContext('2d');
+const slice=$('slice'),block=$('block'),sx=slice.getContext('2d',{alpha:false});let bx=block.getContext('2d');
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches,coarse=matchMedia('(pointer:coarse)').matches;
 
 /* ---------- vectors and quaternions; axes are x right, y down, z = time ---------- */
@@ -375,12 +416,8 @@ function orb(c,size){const r=dpr(),[x,y]=cam.P(c),e=cam.P(add(c,cam.R,size)),R=M
   ring([[0,'hsla(330,70%,92%,.34)'],[.45,'hsla(330,70%,92%,0)']],.42,.5);
   bx.restore();bx.beginPath();bx.arc(x,y,R,0,7);bx.lineWidth=.8*r;bx.strokeStyle='rgba(255,255,255,.75)';bx.stroke();
   bx.translate(x-.36*R,y-.42*R);bx.rotate(-.7);bx.scale(1,.55);bx.beginPath();bx.arc(0,0,.24*R,0,7);bx.fillStyle='rgba(255,255,255,.92)';bx.fill();bx.restore()}
-function draw(){
-  const ink=getComputedStyle(block).color,r=dpr();
-  let[W,H]=fit(slice);
-  const ex=shown||st.fit,at=aim(),win=st.win?st.win.map(v=>v/2):[99,99],sc=view=Math.min(W/ex[0],H/ex[1])*.97;
-  paint('slice',W,H,{u:B.u,v:B.v,sc,win,pan:at.map(v=>-v*sc)},sx);
-  [W,H]=fit(block);cam=camera(W,H);bx.clearRect(0,0,W,H);
+/* the block with its near side cut away, drawn on bx */
+function cutaway(W,H,ink,win,at){const r=dpr();cam=camera(W,H);bx.clearRect(0,0,W,H);
   paint('block',W,H,{u:B.u,v:B.v,win,at:cone()?tip():at,eye:cam.eye,R:cam.R,Dn:cam.Dn,F:cam.f,tf:cam.tf},bx);
   const line=(p,q,w,c,a)=>{bx.globalAlpha=a;bx.strokeStyle=c;bx.lineWidth=w*r;bx.beginPath();bx.moveTo(...p);bx.lineTo(...q);bx.stroke();bx.globalAlpha=1};
   bx.lineCap=bx.lineJoin='round';
@@ -390,6 +427,13 @@ function draw(){
   const poly=cone()?[]:polygon();glass.shot(W,H);if(cone())crater();
   if(poly.length>2){if(st.win){bx.strokeStyle='rgba(255,255,255,.4)';bx.lineWidth=r;bx.beginPath();for(const p of poly)bx.lineTo(...cam.P(p));bx.closePath();bx.stroke()}else bezel(poly)}
   if(st.win&&!cone())bezel([[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>add(add(B.n.map(c=>c*st.s),B.u,at[0]+i*win[0]),B.v,at[1]+j*win[1])));
+  return poly}
+function draw(){
+  const ink=getComputedStyle(block).color,r=dpr();
+  let[W,H]=fit(slice);
+  const ex=shown||st.fit,at=aim(),win=st.win?st.win.map(v=>v/2):[99,99],sc=view=Math.min(W/ex[0],H/ex[1])*.97;
+  paint('slice',W,H,{u:B.u,v:B.v,sc,win,pan:at.map(v=>-v*sc)},sx);
+  [W,H]=fit(block);const poly=cutaway(W,H,ink,win,at);
   /* axis names sit just outside the front edges */
   bx.font=`400 ${12*r}px Geist,system-ui,sans-serif`;bx.fillStyle=ink;bx.textBaseline='middle';bx.textAlign='center';
   const g=.075,[X,Y,Z]=half,sd=cam.eye[0]<0?1:-1,fr=cam.eye[2]<0?-1:1;
@@ -464,7 +508,7 @@ function fly(dt){const h=k=>keys.has('Key'+k)?1:0,t=h('E')-h('Q'),want=[h('W')-h
   if(want[1]&&!st.at)st.at=aim();
   if(f||x){if(st.at)stand(add(add(here(),B.n,f*dt*.5),B.u,x*dt*.5));else{st.s=clamp(st.s+f*dt*.5,...lims());pivot=null;dirty=true}}}
 addEventListener('keydown',e=>{
-  if($('lib').open||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input[type=number],input[type=search],input[type=text],select'))return;const k=e.key,a=3*D;
+  if($('lib').open||$('about').open||e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input[type=number],input[type=search],input[type=text],select'))return;const k=e.key,a=3*D;
   if(FLY.includes(e.code)){keys.add(e.code);anim=null;e.preventDefault();return}
   if(e.target.matches('input'))return;
   if(k===' '){if(e.target.matches('button'))return;toggle()}else if(k===','||k==='.')step(k==='.'?1:-1);
@@ -604,6 +648,22 @@ $('free').hidden=!!window.claude; /* pages inside Claude cannot reach other site
 $('free').onclick=()=>{$('lib').showModal();if(!$('hits').childElementCount)look('')};
 $('libx').onclick=()=>$('lib').close();$('lib').onclick=e=>{if(e.target===$('lib'))$('lib').close()};
 
+/* ---------- about: the same block, cut by a cone that drifts through it ---------- */
+const ax=$('mini').getContext('2d');
+function mini(t){const keep={...st},main=[B,cam,bx],W=$('mini').width=$('mini').height=200*dpr();
+  Object.assign(st,{k:1.5,q:[0,0,0,1],s:half[2]*(.25-.3*Math.cos(t/2600)),win:null,at:null,az:.62,el:.42,cam:1});basis();bx=ax;
+  const spread=()=>{cam=camera(W,W);return C.map((_,i)=>cam.P(corner(i)))};
+  for(let i=0;i<4;i++)st.cam*=Math.max(...spread().flat().map(v=>Math.abs(v/W*2-1)))/.97;
+  $('mini').style.marginLeft=-Math.min(...spread().map(p=>p[0]))/dpr()+'px';
+  bx.lineCap=bx.lineJoin='round';cutaway(W,W,getComputedStyle($('mini')).color,[99,99],[0,0]);
+  Object.assign(st,keep);[B,cam,bx]=main}
+function facts(){set($('fvideo'),`${label}, ${tidy(vol.dur)} seconds`);set($('fblock'),`${vol.n} frames of ${vol.w}\u00a0×\u00a0${vol.h} pixels`)}
+$('ffree').hidden=$('ffree').nextElementSibling.hidden=$('free').hidden;
+$('info').onclick=()=>{keys.clear();facts();if(tex)mini(0);$('about').showModal();$('about').scrollTop=0};
+$('aboutx').onclick=()=>$('about').close();
+let out=false;$('about').onpointerdown=e=>out=e.target===$('about');$('about').onclick=e=>{if(out&&e.target===$('about'))$('about').close()};
+$('howb').onclick=()=>{const h=$('how');h.hidden=!h.hidden;$('howb').setAttribute('aria-expanded',!h.hidden)};
+
 /* ---------- saving ---------- */
 (async()=>{/* inside Claude the host saves files; anywhere else the page downloads them itself */
   const dl=window.claude?.use?await window.claude.use('downloads'):{save:({filename,data})=>{const l=document.createElement('a');l.href=URL.createObjectURL(data);l.download=filename;l.click();setTimeout(()=>URL.revokeObjectURL(l.href),6e4)}};if(!dl)return;$('png').hidden=false;
@@ -623,7 +683,7 @@ function tick(t){const dt=Math.min(.1,(t-was)/1000);was=t;if(anim)anim(t);else f
     if((s-end)*st.dir>0){if(recorder){s=end;st.playing=false;const r=recorder;setTimeout(()=>r.state!=='inactive'&&r.stop(),120)}
       else if(st.loop==='once'){s=end;st.playing=false}else if(st.loop==='bounce'){s=end;st.dir*=-1}else s=st.dir>0?lo:hi}
     st.s=s;pivot=null;dirty=true}
-  if(dirty){dirty=false;draw()}requestAnimationFrame(tick)}
+  if(dirty){dirty=false;if($('about').open&&still)mini(0);draw()}if($('about').open){facts();if(!still)mini(t)}requestAnimationFrame(tick)}
 const ro=new ResizeObserver(()=>dirty=true);ro.observe(slice);ro.observe(block);
 const mo=new MutationObserver(()=>dirty=true);mo.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>dirty=true);document.fonts?.ready.then(()=>dirty=true);
